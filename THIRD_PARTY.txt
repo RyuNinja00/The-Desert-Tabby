@@ -3,7 +3,7 @@ The Desert Tabby 2.2 firmware components
 Use each image only on the indicated vendor's corresponding silicon.
 Arduino board packages and SDK sources are identified in FIRMWARE.md.
 The Desert Tabby source and rebuild scripts are available at
-https://github.com/RyuNinja00/The-Desert-Tabby/tree/firmware-2.2
+https://github.com/RyuNinja00/The-Desert-Tabby/tree/main
 Retain the applicable upstream terms when sharing firmware.
 
 

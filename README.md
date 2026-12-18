@@ -7,7 +7,7 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 | Start here | What to do |
 | --- | --- |
 | [Firmware guide](FIRMWARE.md) | Select the exact board, check the pin table and flash the downloaded file. |
-| [Full 2.2 source and board templates](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/firmware-2.2.zip) | Extract the archive and follow the installation steps below. The versioned 2.1 artifacts in Git are historical. |
+| [Latest source and board templates](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip) | Extract the archive and follow the installation steps below. The versioned 2.1 artifacts in Git are historical. |
 | [Developer and operator handoff](HANDOFF.md) | Architecture, storage, protocols, verification, limitations and field testing. |
 
 ## Preview before installing

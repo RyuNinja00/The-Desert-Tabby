@@ -1,14 +1,13 @@
-# The Desert Tabby 2.1 — engineering and operations handoff
+# The Desert Tabby 2.2 — engineering and operations handoff
 
 ## Start here
 
-The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each D1 mini controls one wired SHT41. A local server collects samples even when every browser is closed.
+The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each supported board controls one wired SHT41 or SHT45 at 0x44. A local server collects samples even when every browser is closed.
 
-This repository starts with the 2.1 dashboard and the 2.0-compatible firmware and server protocol. The dashboard, test suite and packaged downloads are ready for a bench trial. A real D1 mini, sensor, LAN broadcast and Unraid installation still need field validation. Start with one board, confirm its data path, then bring up the other probes.
+The 2.2 checkout contains the logger, browser builder, neutral board templates and both controller implementations. The wire protocol remains compatible with 2.0. Existing deployments must update the server and create the new firmware mount. Physical board, sensor, broadcast LAN and Unraid testing remain outstanding.
 
 - [Installation, wiring, upgrades and operator guide](README.md)
-- [Standalone demo](The-Desert-Tabby-2.1-Demo.html) — download and open locally. All discovery and readings here are simulated.
-- [Original installation package](downloads/The-Desert-Tabby-2.1.zip) — extract on a PC and follow the included guide.
+- [Firmware matrix, flashing, USB bridge and reproduction guide](FIRMWARE.md)
 
 ## What changed across releases
 
@@ -18,8 +17,9 @@ This repository starts with the 2.1 dashboard and the 2.0-compatible firmware an
 | 1.1 | Separate live and history requests, historical navigation, interval extrema, event notes, browser-local RH limits and offline demo. |
 | 2.0 | Project tabs, assignments, discovery, fault reporting, sensor comparison, desiccant events and printable reports. |
 | 2.1 | The Desert Tabby branding, embedded cat badge, desert palette, revised mobile controls and export names. |
+| 2.2 | Local firmware builder, twelve profiles, SHT41 and SHT45 labels, USB bridge and offline builder. |
 
-**Compatibility matters.** The `TURTLELOG/2` discovery prefix, `TurtleNode` sketch folder, earlier browser storage keys and original installation paths are intentional. Renaming them without a migration would disconnect older devices, break the sketch layout or reset browser preferences. Upgrading a running 2.0 system only requires replacing the dashboard and restarting the existing container. No reflash is needed for that upgrade.
+**Compatibility matters.** The `TURTLELOG/2` discovery prefix, `TurtleNode` sketch folder, earlier browser storage keys and original installation paths are intentional. Renaming them without a migration would disconnect older devices, break the sketch layout or reset browser preferences. To upgrade an older container follow the README. No reflash is required for continued logging.
 
 ## Repository map
 
@@ -29,17 +29,24 @@ This repository starts with the 2.1 dashboard and the 2.0-compatible firmware an
 | [index.html](index.html) | Live dashboard with embedded styles, JavaScript, WebP badge, canvas plots and a simulated mode. Served from memory. Restart after edits. |
 | [TurtleNode/TurtleNode.ino](TurtleNode/TurtleNode.ino) | Arduino sketch. Reads the SHT4x, checks CRCs, reports board health and answers discovery queries. |
 | [TurtleNode/settings.h.example](TurtleNode/settings.h.example) | Copy to `TurtleNode/settings.h` in a checkout. Set a unique ID, Wi-Fi credentials, full sample URL and shared key locally. |
+| [idf_node](idf_node) | Native ESP-IDF implementation for C2 and C61. Both implementations share the profile layout and JSON and UDP contracts. |
+| [partitions.csv](partitions.csv) | Custom ESP32 flash map for both toolchains. Keep it in version control. |
+| [build_images.py](build_images.py) | Compile and validate neutral templates under firmware/. |
+| [make_offline.py](make_offline.py) | Bundle the UI, demo, notices and all templates into one local page. |
+| [pico_bridge.py](pico_bridge.py) | Forward serial JSON to a fixed URL with the operator key. Re-embed its base64 bytes in the index.html bridgeDownload link after edits. |
+| [test_sensor.py](test_sensor.py) | Exercise the Arduino sketch on a host with simulated I²C frames. |
+| [test_firmware.py](test_firmware.py) | Inspect downloads from Chromium, verify configuration, exercise bridge uploads and confirm secrets stay out of builder requests. |
 | [install.sh](install.sh) | Creates or reuses the key and data directory. Launches the Docker container on the host network. |
 | [test.py](test.py) | Isolated HTTP, SQLite, simulated discovery and optional Chromium tests. |
 | [test_migration.py](test_migration.py) | Builds a temporary 1.1 database, upgrades it and checks ownership and history again after a module reload. |
 | [.gitignore](.gitignore) | Excludes private settings, recordings, database sidecars, keys, bytecode and firmware build products. |
 
-The installation ZIP contains the original placeholder `settings.h`. The source tree deliberately tracks only the example header. The original ZIP retains its release README. Use the repository README for changes specific to a Git checkout.
+Only the example header belongs in a clean 2.2 checkout. The browser builder requires no local settings header. The live server serves neutral images from a fixed allowlist. The standalone HTML contains the same templates with simulation forced on. Do not release personalized firmware.
 
 ## How a reading reaches the chart
 
-1. The ESP8266 uses GPIO4 (D2) for SDA and GPIO5 (D1) for SCL. Its SHT41 is powered at 3.3 V and addressed at `0x44`. The board reads the serial with `0x89` and a high-precision measurement with `0xFD`. Each returned word has a CRC using polynomial `0x31` and initial value `0xFF`.
-2. Each loop targets ten seconds. The firmware converts the sensor words to Celsius and percent RH, clamps RH to 0–100 and posts JSON to the configured server. A failed measurement sends board status with `ok=false`. No substitute zero humidity reading should enter the database.
+1. For example, the ESP8266 uses GPIO4 (D2) for SDA and GPIO5 (D1) for SCL. Its SHT41 or SHT45 is powered at 3.3 V and addressed at `0x44`. The board reads the serial with `0x89` and a high-precision measurement with `0xFD`. Each returned word has a CRC using polynomial `0x31` and initial value `0xFF`.
+2. Each loop targets ten seconds. The firmware converts the sensor words to Celsius and percent RH, clamps RH to 0–100 and posts JSON to the configured server. Non-wireless Pico variants write JSON to USB instead and a host process handles the authenticated POST. A failed measurement sends board status with `ok=false`. No substitute zero humidity reading should enter the database.
 3. The server authenticates the POST, validates values, computes absolute humidity, timestamps receipt and resolves the active project when saving. Time is whole Unix seconds. A long Wi-Fi outage leaves a gap because nodes have no store-and-forward queue.
 4. The browser polls current state separately from the selected historical range. Cards continue to show current state while the graph is paused. Project owners determine which cards appear. Stored sample ownership determines which history and CSV data appear.
 
@@ -48,7 +55,7 @@ The installation ZIP contains the original placeholder `settings.h`. The source 
 | Identifier | Meaning | When it changes |
 | --- | --- | --- |
 | `nodeName` / JSON `id` | Logical stream, case-sensitive, 1–32 ASCII letters, digits, underscores or dashes, starting with a letter or digit | Changing firmware settings starts a different stream. Reusing an old name continues its history. |
-| `board` | ESP chip ID as eight uppercase hexadecimal digits | Replacing the controller can change it. Duplicate reporting IDs are checked against this value. |
+| `board` | Controller identifier as eight uppercase hexadecimal digits | Replacing the controller can change it. Duplicate reporting IDs are checked against this value. |
 | `serial` | SHT4x serial as eight uppercase hexadecimal digits | Replacing the probe changes it. All zeros indicates an unavailable serial in the current UI. |
 
 The board table stores the latest hardware metadata. The samples table does not record a hardware serial per measurement. When replacing a board or probe, log the old and new identifiers as an event if historical traceability matters.
@@ -96,6 +103,7 @@ The default port is TCP 8787. GETs are unauthenticated. POSTs require the shared
 | Method and path | Payload or result |
 | --- | --- |
 | `GET /` | The embedded dashboard loaded at server startup. |
+| `GET /firmware/<profile>.json` | Allowlisted compressed neutral template with target ID, uncompressed length and CRC32. No settings or credentials. |
 | `GET /live` | Server time, latest readings, project names, owners, configuration revision, recently reporting boards and the project of each last reading. |
 | `GET /data` | Time window, bucket size, per-node graph rows, raw first and last samples, and event notes. |
 | `GET /log.csv` | Raw readings for all nodes recorded in the project and time window, including series hidden in the UI. UTC timestamps. |
@@ -109,7 +117,7 @@ The history and CSV endpoints accept `project` (default 1), `seconds` (900, 3600
 Example valid reading with fictitious IDs
 
 ```json
-{"id":"UpperTray","t":21.4,"h":17.2,"signal":-57,"board":"0012ABCD","serial":"ABC01234","ok":true}
+{"id":"UpperTray","t":21.4,"h":17.2,"signal":-57,"board":"0012ABCD","serial":"ABC01234","sensor":"SHT45","ok":true}
 ```
 
 Example project creation using a sample revision. Read the current revision from `/live` before submitting.
@@ -147,12 +155,13 @@ SQLite runs in WAL mode. The default local file is `readings.db`. Docker sets `D
 | `owners` | Current assignments and reservations. Missing names default to project 1. |
 | `revision` | Single counter for optimistic concurrency on project changes. |
 | `boards` | Latest metadata per controller. Recent check-ins are visible for 45 seconds. |
+| `board_models` | Current configured sensor label keyed by controller ID. Older reports default to SHT4x. No model history or automatic identification. |
 
 Moving a sensor changes future writes. Never rewrite the prior project's samples to follow the new owner. Before an unassigned board reports for the first time, reserve its exact name to place the first reading in the intended project. Pre-project databases acquire a default project column on samples and events during startup. Test migrations on a copy, and preserve a complete pre-upgrade backup.
 
 ## Discovery and fault handling
 
-The server sends a short IPv4 broadcast query on UDP 8788 with a random token for about 3.2 seconds. Each compatible controller answers the requester on the local subnet. Responses must match the active token and expected field formats. The token correlates replies and provides no proof of identity. A response is a discovery hint only. Search also includes authenticated check-ins from the previous 45 seconds.
+The server sends a short IPv4 broadcast query on UDP 8788 with a random token for about 3.2 seconds. Each compatible wireless controller answers the requester on the local subnet. Responses must match the active token and expected field formats. The token correlates replies and provides no proof of identity. A response is a discovery hint only. Search also includes authenticated check-ins from the previous 45 seconds, including USB bridge reports.
 
 A reservation cannot set a board's Wi-Fi, key or server address. A LAN-only device may be reporting elsewhere. Check the board ID using the serial monitor at 115200 baud. Same-subnet discovery may fail with guest isolation, multiple server interfaces, separate VLANs or Docker bridge mode. HTTP collection can still work independently.
 
@@ -179,7 +188,15 @@ The installer starts `the-desert-tabby` with host networking and a restart polic
 
 ## Verification and outstanding work
 
-Checks performed during 2.1 development and repository preparation
+### 2.2 verification
+
+- All 12 profiles compiled. The ESP32 bootloader and application checksums, image hashes, chip IDs and flash sizes were checked with esptool. The ESP8266 header and boot checksum were checked. Picotool identified the four UF2 target families.
+- Chromium downloaded all 24 combinations through the live server, the bundled offline HTML and local index.html with file selection. Checks covered profile fields and CRC, template integrity, UF2 block numbering and targets, layout at 320, 375, 768 and 1320 pixels, and private settings absent from network requests. The live test rejects a corrupted template.
+- The host Arduino test passed simulated read, checksum, fault and conversion cases. A virtual serial port passed both model labels through the actual Python bridge to a temporary logger. No hardware was attached.
+- The dashboard HTTP and Chromium suite, 1.1 database migration and restart passed. Run `python3 test_sensor.py` and `python3 test_firmware.py` in addition to the commands above. To repeat the offline cases set `TEST_BUILDER_URL` to an absolute file URL for either page.
+- Bench-test one board of each physical revision, then repeat with the other sensor model. Verify recovery after a power cycle, loss and restoration of Wi-Fi or USB, and sensor unplug with power off. Check that failures appear without false data and that moving the board preserves earlier history. Log board markings, flash size, firmware revision, sensor serial and observed results.
+
+### Archived 2.1 checks
 
 - The ESP8266 sketch compiled against the D1 mini target during 2.0 development. The packaged sketch and settings template are unchanged in 2.1.
 - The installer passed a shell syntax check. The HTTP, database, migration and headless Chromium tests passed against a clean extraction. Those tests use simulated readings and a loopback discovery responder.
@@ -211,9 +228,9 @@ The comparison tool averages paired time-bin differences using reference minus s
 
 ## Release checklist
 
-- Treat index.html as the working dashboard. The separately named demo forces simulation and omits the exit-to-live link. Regenerate and test both when releasing a new UI.
+- Treat index.html as the working dashboard. Regenerate the standalone firmware page with make_offline.py and test both entry points.
 - Run the test commands above. Check first boot, a populated older database and a second restart. Confirm failed sensor reports cannot appear as measurements.
-- Assemble a new versioned archive from an explicit allowlist of source files. Populate its settings.h from settings.h.example. Never archive an operator's working directory, local environment, generated binaries or private logs.
+- Assemble a new versioned archive from an explicit allowlist of source files. Include the 12 neutral JSON templates and settings.h.example. Exclude private settings, configured images, local environments, databases and logs.
 - Verify that the demo opens without network access, that the archive extracts into one directory and that the README download links point at the intended version. Preserve original versioned artifacts.
 
 ### Original distribution checksums

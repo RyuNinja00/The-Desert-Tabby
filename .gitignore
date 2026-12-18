@@ -21,3 +21,10 @@ build/
 *.log
 .DS_Store
 Thumbs.db
+
+# Required flash map and private Pico downloads
+!partitions.csv
+*.uf2
+idf_node/sdkconfig
+idf_node/sdkconfig.old
+The-Desert-Tabby-*-Firmware.html

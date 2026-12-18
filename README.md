@@ -1,31 +1,38 @@
-# The Desert Tabby 2.1 | Multi-project humidity monitor
+# The Desert Tabby 2.2 | Multi-project humidity monitor
 
-The Desert Tabby monitors temperature and humidity in filament dry boxes and other enclosures. Each ESP8266 sends readings from one SHT41 to a local Python and SQLite server. Group sensors into projects, graph them together, mark experiments and export the results.
+Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
+
+**Firmware** builds a downloadable file for one SHT41 or SHT45 per board. Choose an ESP8266 D1 mini, ESP32 DevKit V1, ESP32-C2/C3/C5/C6/C61, Raspberry Pi Pico or Pico 2. The W variants report over Wi-Fi. Standard Picos require the included USB bridge. All 12 controller profiles compiled and passed browser download checks with both models. Physical board validation is pending.
 
 | Start here | What to do |
 | --- | --- |
-| [Interactive demo](https://github.com/RyuNinja00/The-Desert-Tabby/raw/refs/heads/main/The-Desert-Tabby-2.1-Demo.html) | Download and open the HTML file in a browser. No server or hardware required. |
-| [Complete 2.1 installation ZIP](https://github.com/RyuNinja00/The-Desert-Tabby/raw/refs/heads/main/downloads/The-Desert-Tabby-2.1.zip) | Includes the Unraid installer, live dashboard, firmware, placeholder settings and tests. |
+| [Firmware guide](FIRMWARE.md) | Select the exact board, check the pin table and flash the downloaded file. |
+| [Full 2.2 source and board templates](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/firmware-2.2.zip) | Extract the archive and follow the installation steps below. The versioned 2.1 artifacts in Git are historical. |
 | [Developer and operator handoff](HANDOFF.md) | Architecture, storage, protocols, verification, limitations and field testing. |
-
-**Using the Git source tree?** Copy `TurtleNode/settings.h.example` to `TurtleNode/settings.h` before opening the sketch. The local file is ignored by Git. Keep private Wi-Fi settings and the installer key out of commits. The packaged installation ZIP already includes the placeholder header.
 
 ## Preview before installing
 
-Open index.html directly in a modern browser. The demo has six simulated boards across BoxTurtle and Wine fridge. Try Sensors → Find devices → Search now, then assign DryerProbe to a project. Try + Tab to create a third project. Demo changes use local browser storage when available. Demo search and notes stay off the network. Live data requires opening the Unraid URL.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use + Tab for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.2-Firmware.html`. Live monitoring requires the running logger.
 
-## Update an installed TurtleLog 2.0 dashboard
+## Upgrade from The Desert Tabby 2.1 or TurtleLog 2.0
 
-The 2.1 release changes the dashboard, branding and exports. Keep the same URL, database, key and board firmware. The discovery identifier and existing browser settings remain compatible.
+The 2.2 dashboard needs the matching server and a new read-only firmware directory mount. Existing boards continue to report using the same URL and key.
 
-1. Stop the existing container with `docker stop turtlelog`. Back up the previous index.html on your PC.
-2. Copy just the new index.html from TheDesertTabby into your existing /mnt/user/appdata/TurtleLog folder. Leave sensor.env, data and the configured firmware untouched.
-3. Run `docker start turtlelog` to reload the HTML and refresh the page with Ctrl+F5. This path keeps the old Docker container name. For a new install use the instructions below. Opening index.html directly always shows simulated data.
+1. Identify the running container and its installation folder. A standard installation uses `the-desert-tabby` and `/mnt/user/appdata/TheDesertTabby`. Older TurtleLog installations may use `turtlelog` and `/mnt/user/appdata/TurtleLog`.
+2. Stop that container. Back up the entire installation folder privately, including `data/`, `sensor.env` and any custom settings. Verify the data and key are on the host before removing a container.
+3. Copy the new `server.py`, `index.html`, `install.sh` and complete `firmware/` directory into the existing folder. Keep the existing database, key and any customized headers.
+4. Remove only the stopped container and recreate it from that same folder. For a standard installation use the following commands after completing steps 1–3. Substitute the old name and path if necessary.
+
+       cd /mnt/user/appdata/TheDesertTabby
+       docker rm the-desert-tabby
+       bash install.sh
+
+5. Reload the dashboard, check existing projects and confirm that a fresh sample arrives. Open Firmware and verify the selected template downloads. If needed, restore the complete stopped backup and its original container configuration.
 
 ## Upgrading from TurtleLog 1.0 or 1.1
 
 1. Stop the container with `docker stop turtlelog`. Back up the whole TurtleLog directory, including data, sensor.env and your customized TurtleNode/settings.h.
-2. Copy the new server.py, index.html and install.sh into /mnt/user/appdata/TurtleLog. Keep your original data folder and sensor.env. Run the following commands to recreate the stopped container with the updated mounts and network settings.
+2. Copy the new server.py, index.html, firmware directory and install.sh into /mnt/user/appdata/TurtleLog. Keep your original data folder and sensor.env. Run the following commands to recreate the stopped container with the updated mounts and network settings.
 
        cd /mnt/user/appdata/TurtleLog
        docker rm turtlelog
@@ -47,9 +54,9 @@ Only use on a trusted private network. HTTP is unencrypted. The dashboard and CS
 
 ## 2. Connect one breakout per board
 
-Disconnect power. Follow labels on your particular 3.3 V compatible I²C breakout, regardless of pin order.
+For all board pinouts see [the controller table](FIRMWARE.md#choose-a-controller). Disconnect power. Follow labels on your particular 3.3 V compatible I²C breakout, regardless of pin order.
 
-| D1 mini | SHT41 |
+| D1 mini | SHT41 or SHT45 |
 |---|---|
 | 3V3 | VCC or 3V3 |
 | G | GND |
@@ -58,14 +65,22 @@ Disconnect power. Follow labels on your particular 3.3 V compatible I²C breakou
 
 Use short wires and a breakout with I²C pull-ups to 3.3 V. Never apply 5 V to the sensor or data pins. Keep the ESP and USB power outside the enclosure if possible. Keep the sensor away from board heat, dryer exhaust and direct contact with sieves. Seal the cable entry. Start with all probes side by side for half an hour and record differences before separating them.
 
-## 3. Flash each D1 mini
+## 3. Build and flash each controller
+
+Open **Firmware** on the live dashboard. Choose the controller and sensor, enter a unique node name, then fill in any required network settings. Press **Build & download**. Follow the displayed instructions to flash the full ESP binary at address zero or copy the Pico UF2 in BOOTSEL mode. Standard Picos require the USB bridge on a connected host. See [the firmware guide](FIRMWARE.md) for commands, credentials and verification.
+
+Keep Wi-Fi downloads private. They contain the password and sensor key. Delete them after flashing.
+
+### Optional manual Arduino IDE workflow for a D1 mini
+
+Copy `TurtleNode/settings.h.example` to `TurtleNode/settings.h` before opening the sketch. Keep that local file private. Manual builds report a generic SHT4x label.
 
 1. Install Arduino IDE 2 from https://www.arduino.cc/en/software/
 2. In File → Preferences add https://arduino.esp8266.com/stable/package_esp8266com_index.json to Additional Boards Manager URLs.
 3. In Boards Manager install esp8266 by ESP8266 Community 3.1.2. Select LOLIN(WEMOS) D1 R2 & mini. No extra libraries.
 4. Open TurtleNode/TurtleNode.ino. Edit the settings.h tab. Enter your 2.4 GHz Wi-Fi credentials, the full endpoint like http://192.168.1.50:8787/sample and the installer key. Escape double quotes and backslashes in C++ strings. Use a unique nodeName such as BoxTurtle, Room or WineFridge. Begin with a letter or digit and use only letters, digits, underscores and dashes, maximum 32 characters. Reusing a name merges histories.
 5. Connect via USB data cable, select the COM port and click Upload. Open Serial Monitor at 115200 baud. HTTP 200 with a valid reading means saved. A fault report with `ok=false` can also receive HTTP 200 without adding a measurement. Repeat with a different name per board. Label each board.
-6. For 403 check the key. For negative HTTP codes check IP, port, LAN isolation and firewall. For SHT41 errors check power, SDA/SCL and address 0x44. For no COM port check the data cable and USB serial driver for your board.
+6. For 403 check the key. For negative HTTP codes check IP, port, LAN isolation and firewall. For SHT4x errors check power, SDA/SCL and address 0x44. For no COM port check the data cable and USB serial driver for your board.
 
 ## Manage projects and sensors
 
@@ -78,7 +93,7 @@ Use short wires and a breakout with I²C pull-ups to 3.3 V. Never apply 5 V to t
 
 ## Find devices
 
-1. Start with a D1 mini running the included firmware, connected to the same IPv4 LAN. The attached SHT41 is a wired I²C device at 0x44. Only the controller speaks Wi-Fi. A bare board, an unpowered sensor, and unrelated firmware cannot answer this protocol.
+1. Start with a board running the included firmware on the same IPv4 LAN, or a USB Pico with its bridge running. The attached SHT41 or SHT45 is a wired I²C device at 0x44. Wireless controllers answer LAN queries. USB boards appear through recent reports. A bare board, an unpowered sensor, and unrelated firmware cannot answer this protocol.
 2. Open Sensors → Find devices → Search now. The server broadcasts a short discovery query to UDP port 8788 for roughly three seconds. It merges results with authenticated board reports received in the previous 45 seconds. The browser does not need to be on the board's Wi-Fi if it can access the server privately.
 3. Check the board ID, IP, signal and SHT4x serial. A wiring fault still permits detection of the controller. LAN results are unauthenticated hints. Confirm the printed board ID in Serial Monitor. Assigning a result reserves the nodeName for incoming readings. It does not write Wi-Fi credentials, the server address or the sensor key onto hardware. A LAN-only result may be configured for another server.
 4. A duplicate ID warning refers to two different board chips reporting the same nodeName. Give one a unique name and wait 45 seconds. Same-name reports from two current v2 chips are rejected with HTTP 409 while both remain active. If the board is missing, check guest Wi-Fi isolation, separate VLANs, host firewall and firmware. Search only reaches the local broadcast segment. Unraid with several interfaces may send broadcasts over the default route only. A configured device can still report via HTTP.
@@ -110,6 +125,6 @@ SQLite retains data indefinitely in data/readings.db. Allow roughly 3.15 million
 
 From this folder run python3 test.py with Python 3.10+ for isolated HTTP tests. Optional browser checks use BROWSER_TEST=1 with Playwright and Chromium installed. Set CHROME to a browser executable if needed. For local hosting set SENSOR_KEY to a long random secret and run python3 server.py. The working directory must be writable.
 
-References: https://www.wemos.cc/en/latest/d1/d1_mini.html and https://sensirion.com/media/documents/33FD6951/662A593A/HT_DS_Datasheet_SHT4x.pdf
+See the [D1 mini pinout](https://www.wemos.cc/en/latest/d1/d1_mini.html) and [firmware build and test guide](FIRMWARE.md).
 
 Run `python3 test_migration.py` from the extracted folder to check a temporary 1.1 database upgrade and restart. The main test suite includes a simulated UDP device using only loopback.

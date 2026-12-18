@@ -254,11 +254,33 @@ select{line-height:normal;padding-block:5px}
 }
 .readings span{white-space:nowrap}
 .separator{margin-inline:7px}
+#firmwareTab{border:1px solid #ffe2bc70;display:flex;align-items:center;gap:7px;font-size:14px}
+#firmwareTab svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round}
+#firmwareTab[aria-pressed=true]{background:#f9d59b;color:#602013}
+.fwLayout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}
+.fwLayout>*{min-width:0}
+.fwPair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#builder h2{font-size:24px}
+#builder h3{font-size:17px;letter-spacing:-.3px}
+#builder h3 b{display:inline-grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#fce5c0;color:#8e321e;margin-right:6px;font-size:14px}
+#builder label{display:block;min-width:0;margin:16px 0 0;color:#634538;font-weight:600;font-size:13px}
+#builder input,#builder select{font-size:14px;color:var(--ink);display:block;width:100%;margin-top:6px;height:42px;font-weight:450}
+#builder p{margin:12px 0;overflow-wrap:anywhere}
+#builder ol{padding-left:20px;margin:12px 0}
+#builder li{margin-bottom:7px}
+#builder code{display:block;background:#fcf3e8;color:#672b1e;border-radius:8px;padding:10px;overflow-wrap:anywhere;font-size:12px}
+#fwForm h3:nth-of-type(2),.fwActions{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
+#fwForm a{display:inline-block}
+#fwStatus{color:var(--accent);font-weight:600}
+#fwOwner{margin-bottom:0}
+@media(max-width:1000px){header .wrap{flex-wrap:wrap;gap:8px}#tabbar{order:3;flex-basis:100%;padding-left:0;border:0}}
+@media(max-width:780px){.fwLayout{grid-template-columns:minmax(0,1fr);gap:0}#firmwareTab{padding:6px 10px;font-size:13px}}
+@media(max-width:530px){.fwPair{grid-template-columns:1fr;gap:0}#builder input,#builder select{font-size:16px}#builder h2{font-size:21px}#firmwareTab svg{display:none}#firmwareTab{padding:6px 9px}#newTab{padding:6px 8px}}
 </style>
 
 <header><div class="wrap row">
 <div class="brand"><div class="badge"><img alt="" width="54" height="54"></div><h1>The Desert Tabby</h1></div>
-<div id="tabbar"><nav id="tabs" aria-label="Projects" style="flex-wrap:nowrap"></nav><button id="newTab" disabled>＋ Tab</button></div>
+<div id="tabbar"><nav id="tabs" aria-label="Projects" style="flex-wrap:nowrap"></nav><button id="newTab" disabled>＋ Tab</button><button id="firmwareTab" disabled aria-pressed="false" title="Build firmware"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>Firmware</button></div>
 <div id="tools">
 <button id="sensors" aria-label="Sensors" title="All sensors · press again to return" aria-pressed="false" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg>Sensors</button>
 <button id="settings" aria-label="Settings" title="Settings" disabled><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.3"/><path d="m10 2-.6 2.2-2.1 1.2-2.2-.6-2 3.5 1.6 1.6v4.2l-1.6 1.6 2 3.5 2.2-.6 2.1 1.2L10 22h4l.6-2.2 2.1-1.2 2.2.6 2-3.5-1.6-1.6V9.9l1.6-1.6-2-3.5-2.2.6-2.1-1.2L14 2z"/></svg></button>
@@ -307,6 +329,49 @@ select{line-height:normal;padding-block:5px}
 <details><summary>Desiccant cycles</summary><p id="cycles"></p></details>
 </section>
 </div>
+<section id="builder" hidden>
+<div class="row title"><div><h2>Firmware builder</h2><small>One board, one sensor, one ready-to-flash file.</small></div><button id="fwBack">← Dashboard</button></div>
+<div class="fwLayout">
+<form id="fwForm" class="panel" autocomplete="off" method="dialog">
+<h3><b>1</b> Choose hardware</h3>
+<div class="fwPair">
+<label>Controller<select id="fwBoard">
+<optgroup label="Espressif · 4 MB flash"><option value="esp8266">ESP8266 · D1 mini / ESP-12F</option><option value="esp32">ESP32 DevKit V1 · WROOM-32</option></optgroup>
+<optgroup label="ESP32 C series"><option value="esp32c2_26">ESP32-C2 · 26 MHz · 2 MB+</option><option value="esp32c2">ESP32-C2 · 40 MHz · 4 MB</option><option value="esp32c3">ESP32-C3</option><option value="esp32c5">ESP32-C5</option><option value="esp32c6">ESP32-C6</option><option value="esp32c61">ESP32-C61</option></optgroup>
+<optgroup label="Raspberry Pi · Wi-Fi"><option value="picow">Pico W</option><option value="pico2w">Pico 2 W</option></optgroup>
+<optgroup label="Raspberry Pi · USB serial"><option value="pico">Pico</option><option value="pico2">Pico 2</option></optgroup>
+</select></label>
+<label>Sensor<select id="fwSensor"><option>SHT41</option><option>SHT45</option></select></label>
+</div>
+<p class="muted">Match the exact chip printed on your board. ESP profiles use 4 MB flash unless indicated. For C2, verify the crystal frequency. Both sensors use I²C address 0x44.</p>
+<label id="localImage" hidden>Choose <span id="templateName"></span> from the firmware folder<input type="file" id="templateFile" accept=".json"><small>The local dashboard needs access to the matching board file. Use only files from a trusted installation.</small></label>
+<h3><b>2</b> Configure this node</h3>
+<label>Unique node name<input required maxlength="32" id="fwName" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" placeholder="UpperTray" spellcheck="false"></label>
+<p class="muted" id="fwOwner"></p>
+<div id="wifiFields">
+<div class="fwPair">
+<label>Wi-Fi name (SSID)<input id="fwSSID" required maxlength="32" placeholder="2.4 GHz network" spellcheck="false" autocapitalize="off"></label>
+<label>Wi-Fi password<input id="fwPassword" type="password" required minlength="8" maxlength="63" autocomplete="new-password"></label>
+</div>
+<label>Server URL<input id="fwURL" required type="url" placeholder="http://192.168.1.50:8787" spellcheck="false"></label>
+<label>Sensor key<input id="fwKey" type="password" required minlength="16" maxlength="96" placeholder="From sensor.env" autocomplete="new-password"></label>
+<p class="muted">Use the server’s LAN address. The downloaded firmware contains your Wi-Fi password and sensor key. Keep it private and delete it after flashing.</p>
+</div>
+<div id="usbFields" hidden><p>A standard Pico has no Wi-Fi. Keep it connected over USB to a computer running the included Python bridge.</p>
+<a id="bridgeDownload" href="data:text/plain;base64,IiIiRm9yd2FyZCBvbmUgbm9uLXdpcmVsZXNzIFBpY28gdmlhIFVTQi4gUnVuIG9uZSBjb3B5IGZvciBlYWNoIHNlcmlhbCBwb3J0LiIiIgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdldHBhc3MKaW1wb3J0IGpzb24KaW1wb3J0IG9zCmltcG9ydCByZQppbXBvcnQgdGltZQppbXBvcnQgdXJsbGliLmVycm9yCmltcG9ydCB1cmxsaWIucmVxdWVzdAoKZGVmIGZvcndhcmQobGluZSwgZW5kcG9pbnQsIGtleSk6CiAgICBzYW1wbGUgPSBqc29uLmxvYWRzKGxpbmUpCiAgICBpZiBub3QgaXNpbnN0YW5jZShzYW1wbGUsIGRpY3QpIG9yIG5vdCByZS5mdWxsbWF0Y2gocidbQS1aYS16MC05XVtBLVphLXowLTlfLV17MCwzMX0nLCBzdHIoc2FtcGxlLmdldCgnaWQnLCcnKSkpOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoJ1VuZXhwZWN0ZWQgbm9kZSBuYW1lJykKICAgICMgRG8gbm90IGFsbG93IGEgc2VyaWFsIGRldmljZSB0byBjaG9vc2UgdGhlIFVSTCwga2V5IG9yIHJlcXVlc3QgdHlwZS4KICAgIHBheWxvYWQgPSB7azpzYW1wbGVba10gZm9yIGsgaW4gKCdpZCcsJ2JvYXJkJywnc2VyaWFsJywnc2Vuc29yJywnb2snKX0KICAgIHBheWxvYWRbJ3NpZ25hbCddID0gMAogICAgaWYgcGF5bG9hZFsnb2snXToKICAgICAgICBwYXlsb2FkLnVwZGF0ZSh0PXNhbXBsZVsndCddLCBoPXNhbXBsZVsnaCddKQogICAgcmVxID0gdXJsbGliLnJlcXVlc3QuUmVxdWVzdChlbmRwb2ludCxqc29uLmR1bXBzKHBheWxvYWQsYWxsb3dfbmFuPUZhbHNlKS5lbmNvZGUoKSwKICAgICAgICB7J0NvbnRlbnQtVHlwZSc6J2FwcGxpY2F0aW9uL2pzb24nLCdYLUtleSc6a2V5fSkKICAgIGNsYXNzIE5vUmVkaXJlY3QodXJsbGliLnJlcXVlc3QuSFRUUFJlZGlyZWN0SGFuZGxlcik6CiAgICAgICAgZGVmIHJlZGlyZWN0X3JlcXVlc3Qoc2VsZiwqYXJncyk6CiAgICAgICAgICAgIHJldHVybiBOb25lCiAgICB3aXRoIHVybGxpYi5yZXF1ZXN0LmJ1aWxkX29wZW5lcih1cmxsaWIucmVxdWVzdC5Qcm94eUhhbmRsZXIoe30pLE5vUmVkaXJlY3QpLm9wZW4ocmVxLHRpbWVvdXQ9NSkgYXMgcmVwbHk6CiAgICAgICAgcHJpbnQocGF5bG9hZFsnaWQnXSxyZXBseS5zdGF0dXMsJ3JlYWRpbmcnIGlmIHBheWxvYWRbJ29rJ10gZWxzZSAnY2hlY2sgd2lyaW5nJyxmbHVzaD1UcnVlKQoKZGVmIG1haW4oKToKICAgIGltcG9ydCBzZXJpYWwKICAgIHBhcnNlcj1hcmdwYXJzZS5Bcmd1bWVudFBhcnNlcihkZXNjcmlwdGlvbj1fX2RvY19fKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgncG9ydCcsaGVscD0nQ09NNSBvciAvZGV2L3R0eUFDTTAnKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgnc2VydmVyJyxoZWxwPSdFeGFtcGxlIGh0dHA6Ly8xOTIuMTY4LjEuNTA6ODc4NycpCiAgICBhcmdzPXBhcnNlci5wYXJzZV9hcmdzKCkKICAgIGlmIG5vdCByZS5mdWxsbWF0Y2gocidodHRwcz86Ly9bQS1aYS16MC05Li1dKyg6WzAtOV0rKT8vPycsYXJncy5zZXJ2ZXIpOgogICAgICAgIHBhcnNlci5lcnJvcignUHJvdmlkZSBvbmx5IHRoZSBzZXJ2ZXIgYmFzZSBVUkwsIGluY2x1ZGluZyBodHRwOi8vIG9yIGh0dHBzOi8vJykKICAgIGtleT1vcy5lbnZpcm9uLmdldCgnU0VOU09SX0tFWScpIG9yIGdldHBhc3MuZ2V0cGFzcygnRGVzZXJ0IFRhYmJ5IHNlbnNvciBrZXk6ICcpCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBzZXJpYWwuU2VyaWFsKGFyZ3MucG9ydCwxMTUyMDAsdGltZW91dD0yKSBhcyBwb3J0OgogICAgICAgICAgICAgICAgd2hpbGUgVHJ1ZToKICAgICAgICAgICAgICAgICAgICBsaW5lPXBvcnQucmVhZF91bnRpbChzaXplPTUxMikKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbGluZS5zdHJpcCgpOgogICAgICAgICAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgICAgICAgICAgZm9yd2FyZChsaW5lLGFyZ3Muc2VydmVyLnJzdHJpcCgnLycpKycvc2FtcGxlJyxrZXkpCiAgICAgICAgICAgICAgICAgICAgZXhjZXB0IChLZXlFcnJvcixWYWx1ZUVycm9yLFR5cGVFcnJvcik6CiAgICAgICAgICAgICAgICAgICAgICAgIHByaW50KCdJZ25vcmVkIGluY29tcGxldGUgc2VyaWFsIGZyYW1lJyxmbHVzaD1UcnVlKQogICAgICAgICAgICAgICAgICAgIGV4Y2VwdCAodXJsbGliLmVycm9yLlVSTEVycm9yLFRpbWVvdXRFcnJvcixPU0Vycm9yKSBhcyBleGM6CiAgICAgICAgICAgICAgICAgICAgICAgIHByaW50KCdVcGxvYWQgZmFpbGVkOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgZXhjZXB0IHNlcmlhbC5TZXJpYWxFeGNlcHRpb24gYXMgZXhjOgogICAgICAgICAgICBwcmludCgnV2FpdGluZyBmb3IgVVNCOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgICAgIHRpbWUuc2xlZXAoMykKCmlmIF9fbmFtZV9fPT0nX19tYWluX18nOgogICAgbWFpbigpCg==" download="pico_bridge.py">Download USB bridge</a></div>
+<div class="row fwActions"><button type="button" id="fwClear">Clear form</button><button id="fwBuild" class="primary" type="submit">Build &amp; download</button></div>
+<p id="fwStatus" role="status"></p><a id="fwAgain" hidden>Download again</a>
+</form>
+<div>
+<section class="panel"><div class="row"><h3>Wiring guide</h3><span id="fwTransport" class="tag"></span></div>
+<table><thead><tr><th id="fwType">SHT41</th><th id="fwTarget"></th></tr></thead>
+<tbody><tr><td>VCC</td><td>3V3</td></tr><tr><td>GND</td><td>GND</td></tr><tr><td>SDA</td><td id="fwSDA"></td></tr><tr><td>SCL</td><td id="fwSCL"></td></tr></tbody></table>
+<p class="muted">Wire with power disconnected. Use a 3.3 V breakout with pull-ups. Check that the listed pins are exposed and free.</p></section>
+<section class="panel"><h3>Flash the board</h3><div id="fwInstructions"></div></section>
+<section class="panel"><h3>How it works</h3><p>The browser combines a compiled board image with your settings. No compiler or cloud account is needed. The file downloads here for manual flashing.</p>
+<p class="muted">Use a trusted copy of this page. Entered settings stay in this tab until you clear them or leave it. Use a trusted LAN or the offline builder.</p></section>
+</div></div>
+</section>
 <footer>Times shown in your local time zone. CSV uses UTC. Absolute humidity and dew point are estimates. <span id="local">RH limits apply only in this browser.</span></footer>
 </main>
 <dialog id="entry"><form>
@@ -426,23 +491,24 @@ function options(selected){
 }
 function nav(){
  const tabs=$('#tabs')
- const html=Object.entries(live.projects).map(([id,t])=>'<button data-project="'+id+'" class="'+(+id===active?'active':'')+'" aria-pressed="'+(+id===active&&!managing)+'">'+esc(t)+'</button>').join('')
+ const html=Object.entries(live.projects).map(([id,t])=>'<button data-project="'+id+'" class="'+(+id===active&&!building?'active':'')+'" aria-pressed="'+(+id===active&&!managing&&!building)+'">'+esc(t)+'</button>').join('')
  if(tabs.dataset.rendered!==html){
   tabs.innerHTML=html;tabs.dataset.rendered=html
   const b=$('#tabs .active')
   if(b)tabs.scrollLeft+=b.getBoundingClientRect().left-tabs.getBoundingClientRect().left-8
  }
  $('#projectTitle').textContent=title(active)
- $('#manager').hidden=!managing;$('#dashboard').hidden=managing
+ $('#manager').hidden=!managing;$('#dashboard').hidden=managing||building
  $('#sensors').setAttribute('aria-pressed',managing)
  const filter=$('#filter')
  if(filter.dataset.rev!==String(live.revision)){
   filter.innerHTML='<option value="0">All projects</option>'+options(+filter.value)
   filter.dataset.rev=live.revision
  }
- for(const id of ['#settings','#newTab','#sensors'])$(id).disabled=false
+ for(const id of ['#settings','#newTab','#sensors','#firmwareTab'])$(id).disabled=false
 }
 function openProject(id){
+ closeBuilder()
  notify('')
  if(id!==active){
   choices.set(active,{range:span(),metric:metric(),hidden:[...hidden],fixed})
@@ -457,6 +523,7 @@ function openProject(id){
 }
 $('#tabs').onclick=e=>{if(e.target.dataset.project)openProject(+e.target.dataset.project)}
 function toggleManager(){
+ closeBuilder()
  if(managing)return openProject(active)
  managing=true;notify('');$('#search').value='';$('#filter').value='0'
  clearTimeout(timer);controller?.abort();nav();cards();window.scrollTo(0,0)
@@ -470,7 +537,7 @@ function card(n,manager){
  if(boardInfo.length>1||boardInfo[0]?.ok===false){
   s+='<span class="tag offline">Check board</span></div><p class="value"><strong>—</strong> % RH</p><p>'+(boardInfo.length>1?'Duplicate nodeName. Rename one board.':'SHT4x read failed. Check wiring.')+'</p>'
  }else if(!sample||live.recorded?.[n]!==id){
-  s+='<span class="tag warn">Waiting</span></div><p class="value"><strong>—</strong> % RH</p><p>Waiting for a reading in this project.</p><small>Use this exact nodeName in settings.h.</small>'
+  s+='<span class="tag warn">Waiting</span></div><p class="value"><strong>—</strong> % RH</p><p>Waiting for a reading in this project.</p><small>Use this exact node name in Firmware.</small>'
  }else{
   const [ts,t,h,a,r]=sample,age=live.now-ts,limit=limits.get(n)
   const offline=!connected||age>prefs.offline,over=h>limit
@@ -480,9 +547,9 @@ function card(n,manager){
   s+='<span class="tag '+(offline?'offline':over?'warn':'')+'">'+tag+'</span></div>'+
   '<p class="value"><strong>'+fmt(h)+'</strong> <span class="units">% RH</span></p>'+
   '<p class="readings"><span>'+fmt(t,2)+' °C</span><span class="separator">·</span><span>'+fmt(a,2)+' g/m³</span></p><p class="dew">Dew point '+dew+'</p>'+
-  '<small title="'+new Date(ts*1000).toLocaleString()+'">'+(connected?ageLabel(age)+' ago':date(ts))+' · '+r+' dBm'+(limit==null?'':' · Limit '+limit+'%')+'</small>'
+  '<small title="'+new Date(ts*1000).toLocaleString()+'">'+(connected?ageLabel(age)+' ago':date(ts))+(r===0?' · USB':' · '+r+' dBm')+(limit==null?'':' · Limit '+limit+'%')+'</small>'
  }
- if(manager&&boardInfo.length)s+='<div class="muted">ESP8266 · '+esc(boardInfo[0].board)+' · '+esc(boardInfo[0].ip)+'</div>'
+ if(manager&&boardInfo.length)s+='<div class="muted">'+esc(boardInfo[0].sensor||'SHT4x')+' · Board '+esc(boardInfo[0].board)+' · '+esc(boardInfo[0].ip)+'</div>'
  if(manager)s+='<div class="assignment"><button data-node="'+name+'">'+esc(title(id))+' <span>Reassign ›</span></button></div>'
  return s+'</article>'
 }
@@ -635,7 +702,7 @@ function settings(){
 }
 $('#settings').onclick=settings
 function discoverUI(){
- const text='<p>Look for boards running The Desert Tabby firmware on the same Wi-Fi network and recent board check-ins. This takes about four seconds.</p><p class="muted">A bare or unflashed board needs firmware and Wi-Fi first. Search cannot change board credentials.</p>'
+ const text='<p>Look for boards running The Desert Tabby firmware on the same Wi-Fi network and recent board check-ins. This takes about four seconds.</p><p class="muted">Flash the matching image in Firmware first. USB boards appear through their running bridge. Search cannot change board credentials.</p>'
  form('Find devices',text,'Search now',async()=>{
   let devices,warning=''
   $('#issue').textContent='Searching…'
@@ -659,10 +726,10 @@ function discoverUI(){
   const rows=devices.map((d,i)=>{
    const duplicate=devices.filter(other=>other.name===d.name).length>1
    const known=ids().includes(d.name)
-   const sensor=d.ok?'SHT4x · 0x44 · '+(d.serial==='00000000'?'serial unavailable':d.serial):'Sensor not reading · check SDA, SCL and power'
+   const sensor=d.ok?(d.sensor||'SHT4x')+' · 0x44 · '+(d.serial==='00000000'?'serial unavailable':d.serial):'Sensor not reading · check SDA, SCL and power'
    const status=duplicate?'Duplicate nodeName · rename one board in firmware':known?'Assigned to '+esc(title(owner(d.name))):'No assignment'
    return '<div class="device"><div class="row"><h3>'+esc(d.name)+'</h3><span class="tag '+(d.ok?'':'warn')+'">'+esc(d.via)+'</span></div>'+
-    '<small>ESP8266 · '+esc(d.board)+' · '+esc(d.ip)+' · '+d.signal+' dBm</small><div>'+esc(sensor)+'</div><div class="row"><small>'+status+'</small>'+
+    '<small>Board · '+esc(d.board)+' · '+esc(d.ip)+' · '+(d.signal===0?'USB':d.signal+' dBm')+'</small><div>'+esc(sensor)+'</div><div class="row"><small>'+status+'</small>'+
     (duplicate?'':'<button type="button" data-device="'+i+'">'+(known?'Reassign':'Assign')+'</button>')+'</div></div>'
   })
   form(devices.length+' boards found','<p>'+esc(warning)+'</p>'+rows.join('')+
@@ -772,7 +839,7 @@ function render(){
  draw()
 }
 function draw(){
- if(!data||managing)return
+ if(!data||managing||building)return
  const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio,m=metric()
  canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d)
  const series=Object.entries(data.nodes).filter(([n,v])=>!hidden.has(n)&&v.rows.length)
@@ -849,7 +916,7 @@ function draw(){
  $('#tip').textContent=cursor==null?'Hover, tap or use arrow keys to inspect the graph':new Date(1000*(data.start+(cursor-L)*span/(R-L))).toLocaleString()+'   ·   '+(details.join('   /   ')||'No nearby readings')
 }
 async function refresh(reset=false){
- if(managing)return
+ if(managing||building)return
  clearTimeout(timer)
  controller?.abort()
  const task=controller=new AbortController()
@@ -874,7 +941,7 @@ async function refresh(reset=false){
   $('#status').textContent=data?'Last successful update':''
  }finally{
   clearTimeout(timeout)
-  if(!managing&&controller===task&&(failed||!fixed))timer=setTimeout(refresh,failed?10000:span()>86400?60000:span()>21600?15000:5000)
+  if(!managing&&!building&&controller===task&&(failed||!fixed))timer=setTimeout(refresh,failed?10000:span()>86400?60000:span()>21600?15000:5000)
  }
 }
 $('#back').onclick=()=>{if(data){fixed=data.start;refresh(true)}}
@@ -934,7 +1001,7 @@ $('#targets').disabled=true
 $('#targets').onclick=()=>openEditor(false)
 $('#add').onclick=()=>openEditor(true)
 $('#cancel').onclick=()=>dialog.close()
-$('form').onsubmit=async e=>{
+$('#entry form').onsubmit=async e=>{
  e.preventDefault()
  $('#error').textContent=''
  $('#save').disabled=true
@@ -972,6 +1039,164 @@ $('form').onsubmit=async e=>{
  }catch(e){$('#error').textContent=e.message}
  finally{$('#save').disabled=false}
 }
+// No profile values are sent to the server. Keep this path local even on HTTP.
+let building=false,firmwareURL='',fwEpoch=0
+const fwBoard=()=>$('#fwBoard').value
+const isUSB=id=>id==='pico'||id==='pico2'
+const isPico=id=>id.startsWith('pico')
+const fwPins=id=>id==='esp32'?[21,22]:[4,5]
+const fwName=()=>$('#fwName').value.trim()
+function resetLink(){
+ fwEpoch++
+ if(firmwareURL)URL.revokeObjectURL(firmwareURL)
+ firmwareURL=''
+ $('#fwAgain').removeAttribute('href')
+ $('#fwAgain').hidden=true
+ $('#fwStatus').textContent=''
+}
+function blankFirmware(){
+ resetLink()
+ $('#fwForm').reset()
+ if(!demo&&location.protocol==='http:'&&!['localhost','127.0.0.1'].includes(location.hostname))$('#fwURL').value=location.origin
+ describeBoard()
+}
+function describeBoard(){
+ const id=fwBoard(),usb=isUSB(id),pico=isPico(id)
+ const pins=fwPins(id)
+ const local=location.protocol==='file:'&&!window.TabbyImages
+ $('#localImage').hidden=!local
+ $('#templateFile').required=local
+ $('#templateName').textContent=id+'.json'
+ $('#fwSDA').textContent=id==='esp8266'?'D2 · GPIO4':pico?'GP4 · physical pin 6':'GPIO'+pins[0]
+ $('#fwSCL').textContent=id==='esp8266'?'D1 · GPIO5':pico?'GP5 · physical pin 7':'GPIO'+pins[1]
+ $('#fwType').textContent=$('#fwSensor').value
+ $('#fwTarget').textContent=$('#fwBoard').selectedOptions[0].textContent.split(' · ')[0]
+ $('#fwTransport').textContent=usb?'USB serial':'Wi-Fi'
+ $('#wifiFields').hidden=usb;$('#usbFields').hidden=!usb
+ for(const field of document.querySelectorAll('#wifiFields input'))field.disabled=usb
+ $('#fwInstructions').innerHTML=pico?
+ '<ol><li>Disconnect USB. Hold BOOTSEL while connecting the Pico to your computer.</li><li>Release BOOTSEL and copy the downloaded .uf2 file onto the new USB drive.</li><li>The board restarts. '+(usb?'Run the bridge on the connected computer. Keep it running.':'Check Sensors for the first reading.')+'</li></ol>'+
+ (usb?'<p>Install pyserial, then replace COM5 and the example URL below. The bridge prompts for the key.</p><code>python -m pip install pyserial<br>python pico_bridge.py COM5 http://192.168.1.50:8787</code>':''):
+ '<ol><li>Connect the matching board by USB. Save any settings you need before overwriting firmware.</li><li>Install esptool 5.1+ with <strong>python -m pip install -U esptool</strong>. Write the full .bin at address 0x0. Replace COM5 and the filename.</li></ol><code>python -m esptool --chip '+id.split('_')[0]+' --port COM5 write-flash 0x0 firmware.bin</code><p>Reset the board. Use Sensors → Find devices or check the serial monitor at 115200 baud.</p>'
+ const name=fwName()
+ $('#fwOwner').textContent=!demo&&live&&ids().includes(name)?'Already registered in '+title(owner(name))+'. Reuse only for the same node.':'Use the exact ID reserved in Sensors. Unreserved IDs report to the first project.'
+}
+function closeBuilder(){
+ if(!building)return
+ building=false;blankFirmware();$('#builder').hidden=true
+ $('#firmwareTab').setAttribute('aria-pressed',false)
+ $('#demo').hidden=!demo
+}
+function showBuilder(){
+ if(building){closeBuilder();openProject(active);return}
+ managing=false;building=true;blankFirmware();notify('')
+ clearTimeout(timer);controller?.abort()
+ $('#firmwareTab').setAttribute('aria-pressed',true)
+ $('#builder').hidden=false;$('#demo').hidden=true
+ nav();window.scrollTo(0,0)
+}
+$('#firmwareTab').onclick=$('#fwBack').onclick=showBuilder
+$('#fwForm').oninput=e=>{
+ if(e.target.id==='fwBoard')$('#templateFile').value=''
+ resetLink();describeBoard()
+}
+$('#fwClear').onclick=blankFirmware
+window.addEventListener('pagehide',blankFirmware)
+function crc32(bytes){
+ let c=-1
+ for(const b of bytes){
+  c^=b
+  for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)
+ }
+ return (~c)>>>0
+}
+function makeProfile(id){
+ const cfg=new Uint8Array(512)
+ const put=(offset,limit,v,label)=>{
+  const encoded=new TextEncoder().encode(v)
+  if(encoded.length>limit||v.includes(String.fromCharCode(0))||!encoded.length)throw Error(label+' must contain 1–'+limit+' bytes without NUL.')
+  cfg.set(encoded,offset)
+ }
+ put(0,7,'TABBY22','Version')
+ if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(fwName()))throw Error('Use a valid node name.')
+ put(8,32,fwName(),'Node name')
+ if(!isUSB(id)){
+  const u=new URL($('#fwURL').value.trim())
+  if(u.protocol!=='http:'||u.username||u.password||u.search||u.hash||!['/','/sample'].includes(u.pathname)||!/^[-.a-z0-9]+$/i.test(u.hostname)||/^(localhost|127\.|0\.0\.0\.0$)/i.test(u.hostname))
+    throw Error('Use an HTTP LAN URL such as http://192.168.1.50:8787.')
+  put(41,32,$('#fwSSID').value,'SSID')
+  put(74,63,$('#fwPassword').value,'Wi-Fi password')
+  put(138,179,u.origin+'/sample','Endpoint')
+  const key=$('#fwKey').value.trim()
+  if(!/^[!-~]{16,96}$/.test(key))throw Error('Use the sensor key from sensor.env (16–96 printable characters).')
+  put(318,96,key,'Sensor key')
+ }
+ put(415,7,$('#fwSensor').value,'Sensor')
+ cfg.set([...fwPins(id),0x44],423)
+ new DataView(cfg.buffer).setUint32(508,crc32(cfg.subarray(0,508)),true)
+ return cfg
+}
+function finishUF2(bytes,cfg){
+ const out=new Uint8Array(bytes.length+1024)
+ out.set(bytes)
+ const view=new DataView(out.buffer),last=bytes.length-512
+ const read=(i)=>view.getUint32(i,true),write=(i,v)=>view.setUint32(i,v,true)
+ const count=read(last+24),family=read(last+28)
+ if(bytes.length%512||count!==read(last+20)+1)throw Error('Unexpected UF2 block order.')
+ for(let i=0;i<bytes.length;i+=512){
+  if(read(i)!==0x0a324655||read(i+508)!==0x0ab16f30)throw Error('Invalid UF2 template.')
+  if(read(i+28)===family)write(i+24,count+2)
+ }
+ for(let j=0;j<2;j++){
+  const i=bytes.length+j*512
+  write(i,0x0a324655);write(i+4,0x9e5d5157);write(i+8,0x2000)
+  write(i+12,0x101e0000+256*j);write(i+16,256)
+  write(i+20,count+j);write(i+24,count+2);write(i+28,family)
+  out.set(cfg.subarray(256*j,256*j+256),i+32);write(i+508,0x0ab16f30)
+ }
+ return out
+}
+async function assemble(id,cfg){
+ let img=window.TabbyImages?.[id]
+ if(!img&&location.protocol==='file:'){
+  const f=$('#templateFile').files[0]
+  if(!f||f.name!==id+'.json'||f.size>1500000)throw Error('Choose firmware/'+id+'.json for this board.')
+  img=JSON.parse(await f.text())
+ }
+ if(!img&&location.protocol!=='file:'){
+  const result=await fetch('/firmware/'+id+'.json',{cache:'no-store'})
+  if(result.ok)img=await result.json()
+ }
+ if(!img)throw Error('Board images unavailable. Use the full installation package or the offline firmware builder.')
+ if(!window.DecompressionStream)throw Error('Use a current Chrome, Edge, Safari or Firefox browser.')
+ const zipped=Uint8Array.from(atob(img.data),c=>c.charCodeAt(0))
+ const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
+ if(img.id!==id||bytes.length!==img.length||crc32(bytes)!==img.crc)throw Error('Board image verification failed.')
+ if(isPico(id))return finishUF2(bytes,cfg)
+ const offset=id==='esp8266'?0xff000:0x190000
+ if(bytes.length>offset)throw Error('Unexpected flash layout.')
+ const out=new Uint8Array(offset+4096).fill(255)
+ out.set(bytes);out.set(cfg,offset)
+ return out
+}
+$('#fwForm').onsubmit=async e=>{
+ e.preventDefault();resetLink()
+ const version=fwEpoch,id=fwBoard(),btn=$('#fwBuild'),status=$('#fwStatus')
+ try{
+  btn.disabled=true;status.textContent='Building firmware locally…'
+  const name='Tabby-'+id+'-'+fwName()+'-'+$('#fwSensor').value+(isPico(id)?'.uf2':'.bin')
+  const image=await assemble(id,makeProfile(id))
+  if(version!==fwEpoch)return
+  firmwareURL=URL.createObjectURL(new Blob([image],{type:'application/octet-stream'}))
+  const link=$('#fwAgain')
+  link.href=firmwareURL;link.download=name;link.hidden=false
+  status.textContent='Built '+name+' · '+Math.ceil(image.length/1024)+' KiB. Check your downloads.'
+  link.click()
+ }catch(err){if(version===fwEpoch)status.textContent=err.message}
+ finally{btn.disabled=false}
+}
+
 poll()
 </script>
 </html>

@@ -1,0 +1,106 @@
+# The Desert Tabby 2.2 firmware guide
+
+Start with **one controller and one SHT41 or SHT45**. Use a different node name for each board, even when two boards sit in the same enclosure. For a dry box, try `Box-Inside` and `Room-Air` on the same project. Keep the controllers away from the sensing elements.
+
+## Choose a controller
+
+Pick the exact chip and board revision. Verify the pin labels, flash size, and C2 crystal against your module documentation. A board with a different pinout, unavailable pins, a different memory configuration, secure boot or flash encryption needs its own review before programming. This release targets standard development boards.
+
+| Firmware profile | Board | SDA | SCL | Connection |
+| --- | --- | --- | --- | --- |
+| esp8266 | D1 mini or ESP-12F, 4 MB | D2 / GPIO4 | D1 / GPIO5 | Wi-Fi |
+| esp32 | ESP32 DevKit V1, original WROOM-32, 4 MB | GPIO21 | GPIO22 | Wi-Fi |
+| esp32c2_26 | ESP32-C2, 26 MHz crystal, 2 MB or larger | GPIO4 | GPIO5 | Wi-Fi |
+| esp32c2 | ESP32-C2, 40 MHz crystal, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
+| esp32c3 | ESP32-C3, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
+| esp32c5 | ESP32-C5, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
+| esp32c6 | ESP32-C6, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
+| esp32c61 | ESP32-C61, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
+| picow | Raspberry Pi Pico W / WH | GP4, pin 6 | GP5, pin 7 | Wi-Fi |
+| pico2w | Raspberry Pi Pico 2 W | GP4, pin 6 | GP5, pin 7 | Wi-Fi |
+| pico | Raspberry Pi Pico / H | GP4, pin 6 | GP5, pin 7 | USB bridge |
+| pico2 | Raspberry Pi Pico 2 | GP4, pin 6 | GP5, pin 7 | USB bridge |
+
+Power down before wiring. Connect a compatible breakout's supply to 3V3, ground to GND, then connect SDA and SCL from the table. Check for I²C pull-ups to 3.3 V. Use the pin labels on the breakout. Keep leads short. The selected models use the SHT4x commands at address `0x44`. The model in Sensors is the selection you made in Firmware. It is not auto-detected. A board serving two probes on one bus would need extra hardware or a different address and firmware changes.
+
+## Build a file in your browser
+
+1. Start the [logger](README.md) first. For a new project, reserve the name in **+ Tab** or **Sensors → Add sensor** before the first report. Unreserved boards start in project 1. Reuse an existing ID only to continue that same probe's history.
+2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.2-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
+3. Pick your exact controller, sensor and node name. A name starts with a letter or digit and uses up to 32 ASCII letters, digits, underscores or hyphens.
+4. For wireless boards enter the 2.4 GHz SSID, password, the logger's reachable HTTP address such as `http://192.168.1.50:8787`, and the value after `SENSOR_KEY=` in `sensor.env`. Use your own address. Do not enter localhost. The firmware appends `/sample`. Use a password-protected personal network with an 8–63 character password up to 63 UTF-8 bytes. A USB Pico asks for the key in the bridge instead.
+5. Press **Build & download**. The browser combines compiled code for that target with a checked settings block and downloads a single file to this device. Use **Download again** if needed. Transfer it privately to the computer connected to the board. Leaving Firmware or pressing **Clear form** resets the fields and download link.
+
+**Treat a configured Wi-Fi file and programmed board like a password.** Credentials are stored in readable form. Do not put configured images in GitHub, chat, a shared downloads folder or a public flashing service. Delete your downloaded copies after flashing. Build again to change settings. The builder sends no configuration to a compiler. A live installation retrieves the selected neutral template from the logger. Use a trusted copy of the offline page if your LAN is untrusted. The running logger uses HTTP and a shared key, so keep it on a trusted private network.
+
+## Flash one ESP board
+
+Use a USB data cable. Save the existing program and settings first if needed. The full image replaces the program and the covered part of flash. Use the command generated for your chip in **Firmware**. Here is an example for a D1 mini on Windows. Run from the download directory and substitute the actual port and filename.
+
+```sh
+python -m pip install --upgrade "esptool>=5.1"
+python -m esptool --chip esp8266 --port COM5 write-flash 0x0 Tabby-esp8266-Box-Inside-SHT41.bin
+```
+
+An ESP32 DevKit V1 uses `--chip esp32`. C-series boards use the exact chip such as `--chip esp32c3`, with `--chip esp32c2` for either C2 profile. All these downloads start at **0x0**. ESP32 files already include the bootloader, partition table and application. Do not select an application-only offset. If the tool reports a mismatched chip, stop and recheck your selection. If it waits for a connection, close serial monitors and use your board's documented BOOT and RESET sequence. Reset after flashing and inspect serial at 115200 baud where available.
+
+## Flash a Raspberry Pi Pico
+
+Disconnect USB. Hold **BOOTSEL** while plugging in the board, then release it. Copy the matching `.uf2` to the USB drive that appears. The board restarts. A Pico W or Pico 2 W can now send readings directly over Wi-Fi. Keep a non-wireless Pico or Pico 2 connected to a computer that can reach the logger.
+
+### Run the USB bridge for Pico or Pico 2
+
+Download `pico_bridge.py` from Firmware or use the copy in the package. Install Python 3 and run these commands from its directory. Change COM5 to your port, for example `/dev/ttyACM0` on Linux. Replace the example server address.
+
+```sh
+python -m pip install pyserial
+python pico_bridge.py COM5 http://192.168.1.50:8787
+```
+
+Enter the sensor key at the private prompt. The bridge also accepts the `SENSOR_KEY` environment variable. Keep one process running per port and close other serial monitors. A disconnected bridge leaves gaps. Restart the process if USB reconnects with a different port name. The server sees the bridge computer's address. USB nodes appear through recent check-ins, with a signal value of zero. They do not answer wireless discovery.
+
+## Confirm the first readings
+
+Allow a minute for startup. Open **Sensors** on the live logger and confirm the node, reported model, board ID and project. Look for ten consecutive readings about ten seconds apart, an advancing graph, and matching timestamps in the project CSV. Compare co-located probes for 30 minutes before placing them inside and outside the enclosure.
+
+| Symptom | What to check |
+| --- | --- |
+| Missing board image | Verify the new Docker mount and matching server, dashboard and firmware directory. Use the offline file as a fallback. |
+| Invalid profile | Rebuild for the exact board. Write the entire file. Do not edit binary data or splice images from different releases. |
+| Waiting for Wi-Fi or failed HTTP request | Check the SSID, password, local address, firewall and network isolation. The node must reach the server on TCP 8787. |
+| HTTP 403 | Recheck the sensor key. Rebuild Wi-Fi firmware or restart the USB bridge with the correct key. |
+| HTTP 409 or duplicate name | Give each active controller a different node name and wait 45 seconds for old board metadata to expire. |
+| HTTP 200 with Check board | A health report arrived. Disconnect power and check 3V3, common ground, SDA/SCL, pull-ups and address. The server omits failed measurements. |
+| Reports arrive but search is incomplete | Wireless discovery uses same-subnet UDP 8788. Recent authenticated check-ins still appear. USB relies on check-ins. |
+
+## How to rebuild the neutral images
+
+The packaged templates are ready to use. Compilation is only needed after firmware source changes or when adding hardware. Use a Python 3.10+ environment and the following sources.
+
+- [Arduino CLI](https://github.com/arduino/arduino-cli) 1.6.1 with [ESP8266 Community](https://github.com/esp8266/Arduino/tree/3.1.2) 3.1.2, [Arduino-ESP32](https://github.com/espressif/arduino-esp32/tree/3.3.5) 3.3.5 and [Arduino-Pico](https://github.com/earlephilhower/arduino-pico/tree/5.5.0) 5.5.0.
+- [ESP-IDF 5.5.2](https://github.com/espressif/esp-idf/tree/v5.5.2) with its environment activated for ESP32-C2 and ESP32-C61. Both C2 profiles share one source. The 26 MHz profile applies the additional SDK defaults.
+- See [third-party notices](THIRD_PARTY.txt). Use these board-specific builds with their respective vendors' chips.
+
+Run in the repository root with the toolchains on PATH. The first command builds a single target. Omit the target option to regenerate all 12. The offline page generator needs all templates.
+
+```sh
+python3 build_images.py --target esp8266
+python3 build_images.py
+python3 make_offline.py
+python3 test_sensor.py
+python3 test_firmware.py
+```
+
+The sensor test needs a C++17 compiler named g++. The download test needs Playwright and Chromium, as described in [HANDOFF.md](HANDOFF.md). The generator copies the Arduino source to a temporary directory and writes a blank builder header there. It ignores local credentials. Never create a distributed template by compiling a private settings header.
+
+The ESP8266 settings sector starts at `0xFF000`. ESP32 uses a dedicated 4 KiB data partition named `tabby` at `0x190000`. Pico config pages begin at `0x101E0000` in the XIP address space. Reserve these regions in future filesystem and update layouts. The browser verifies the template ID, length and CRC32, then writes a 512-byte profile with magic `TABBY22`, fixed-width fields, pin assignments and a little-endian CRC32 over bytes 0–507. The firmware rejects a damaged profile. CRCs detect corruption and do not authenticate the publisher.
+
+## Verification scope
+
+All targets compiled. Chromium tests inspected both sensor selections on every target, profile fields, checksums and UF2 numbering. Host simulation exercised the Arduino sketch, including broken I²C frames. The USB relay was tested with a virtual serial port. These tests cannot confirm real wiring, crystal selection, flash mode, RF performance, USB behavior or sensor accuracy. Bench-test each physical variant before relying on its data.
+
+## Hardware references
+
+- [Sensirion SHT4x datasheet](https://sensirion.com/media/documents/33FD6951/662A593A/HT_DS_Datasheet_SHT4x.pdf)
+- [Raspberry Pi Pico board families](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html)
+- [Espressif flashing guide](https://docs.espressif.com/projects/esptool/en/latest/esp32/esptool/basic-commands.html)

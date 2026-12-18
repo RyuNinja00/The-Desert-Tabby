@@ -19,6 +19,7 @@ with closing(sqlite3.connect(DB)) as db:
     create table if not exists events(id integer primary key,ts integer, note text);
     create index if not exists events_time on events(ts);
     create table if not exists boards(board text primary key, name text, serial text, ok integer, ip text, signal integer, ts integer);
+    create table if not exists board_models(board text primary key, model text);
     create table if not exists projects(id integer primary key, name text unique collate nocase);
     insert or ignore into projects values(1,'BoxTurtle');
     create table if not exists owners(sensor text primary key, project integer not null);
@@ -141,8 +142,8 @@ def discover():
 
 def recent(db):
     return {board:dict(board=board,name=name,serial=serial,ok=bool(ok),ip=ip,
-                       signal=r,ts=ts,via='Reporting')
-            for board,name,serial,ok,ip,r,ts in db.execute('select * from boards where ts>=?',(now()-45,))}
+                       signal=r,ts=ts,via='Reporting',sensor=model or 'SHT4x')
+            for board,name,serial,ok,ip,r,ts,model in db.execute('select b.*,m.model from boards b left join board_models m using(board) where ts>=?',(now()-45,))}
 
 
 class API(BaseHTTPRequestHandler):
@@ -219,6 +220,9 @@ class API(BaseHTTPRequestHandler):
                     board,serial=data['board'],data['serial']
                     if any(not re.fullmatch('[A-F0-9]{8}',x) for x in (board,serial)):
                         raise ValueError()
+                    model=data.get('sensor','SHT4x')
+                    if model not in ('SHT41','SHT45','SHT4x'):
+                        raise ValueError()
                     metadata=(board,name,serial,ok,self.client_address[0],r,now())
                 t,h=(data['t'],data['h']) if ok else (0,0)
                 if not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,31}', name):
@@ -241,6 +245,7 @@ class API(BaseHTTPRequestHandler):
             with closing(sqlite3.connect(DB, timeout=10)) as db, db:
                 if metadata:
                     db.execute('insert or replace into boards values(?,?,?,?,?,?,?)',metadata)
+                    db.execute('insert or replace into board_models values(?,?)',(board,model))
                     if not metadata[3]:
                         db.commit()
                         return self.reply(b'{}')
@@ -254,6 +259,12 @@ class API(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if re.fullmatch(r'/firmware/(esp8266|esp32(?:c2(?:_26)?|c3|c5|c6|c61)?|pico2?w?)\.json', url.path):
+            try:
+                payload = Path(url.path[1:]).read_bytes()
+            except OSError:
+                return self.send_error(404)
+            return self.reply(payload)
         if url.path == '/':
             return self.reply(HTML, 'text/html; charset=utf-8')
         if url.path not in ('/live','/data','/log.csv'):

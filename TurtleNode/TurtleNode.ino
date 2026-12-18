@@ -1,52 +1,113 @@
+#include <Arduino.h>
 #include <Wire.h>
-#include <ESP8266WiFi.h>
-#include <ESP8266HTTPClient.h>
-#include <WiFiUdp.h>
 #include "settings.h"
+#if defined(ARDUINO_ARCH_RP2040)
+  #if !defined(PICO_CYW43_SUPPORTED) || !PICO_CYW43_SUPPORTED
+    #define TABBY_USB
+  #endif
+#elif defined(ARDUINO_ARCH_ESP32)
+  #include <esp_partition.h>
+#endif
+#ifndef TABBY_USB
+  #if defined(ESP8266)
+    #include <ESP8266WiFi.h>
+    #include <ESP8266HTTPClient.h>
+  #else
+    #include <WiFi.h>
+    #include <HTTPClient.h>
+  #endif
+  #include <WiFiUdp.h>
+  WiFiUDP listener;
+  bool listening=false;
+  uint32_t lastReply=0;
+#endif
 
-WiFiUDP listener;
-bool listening=false, good=false;
-uint32_t serialNumber=0, lastReply=0;
+// Builder images store two pages of data separately from executable code.
+// The manual Arduino IDE path reads settings.h instead.
+struct alignas(4) Profile {
+  char magic[8], name[33], ssid[33], password[64], url[180], key[97], model[8];
+  uint8_t sda, scl, address, reserved[82];
+  uint32_t crc;
+};
+static_assert(sizeof(Profile)==512 && offsetof(Profile,crc)==508,"Invalid profile layout");
+Profile cfg={};
+bool good=false;
+uint32_t serialNumber=0;
 char board[9];
 
-uint8_t checksum(const uint8_t *data) {
+bool loadProfile(){
+#ifdef TABBY_BUILDER
+  #if defined(ESP8266)
+    if(!ESP.flashRead(0xFF000,(uint32_t*)&cfg,sizeof cfg))return false;
+  #elif defined(ARDUINO_ARCH_ESP32)
+    const esp_partition_t* p=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_ANY,"tabby");
+    if(!p||esp_partition_read(p,0,&cfg,sizeof cfg)!=ESP_OK)return false;
+  #elif defined(ARDUINO_ARCH_RP2040)
+    memcpy(&cfg,(const void*)(XIP_BASE+0x1E0000),sizeof cfg);
+  #endif
+  uint32_t crc=0xffffffff;
+  for(size_t j=0;j<offsetof(Profile,crc);j++){
+    crc^=((const uint8_t*)&cfg)[j];
+    for(int k=0;k<8;k++)crc=(crc>>1)^((crc&1)?0xEDB88320u:0);
+  }
+  return cfg.crc==~crc&&!memcmp(cfg.magic,"TABBY22",8)&&cfg.name[0]&&
+    !cfg.name[32]&&!cfg.ssid[32]&&!cfg.password[63]&&!cfg.url[179]&&!cfg.key[96]&&!cfg.model[7];
+#else
+  strlcpy(cfg.name,nodeName,sizeof cfg.name);
+  strlcpy(cfg.ssid,networkName,sizeof cfg.ssid);
+  strlcpy(cfg.password,networkPassword,sizeof cfg.password);
+  strlcpy(cfg.key,accessKey,sizeof cfg.key);
+  strlcpy(cfg.url,endpoint,sizeof cfg.url);
+  strlcpy(cfg.model,"SHT4x",sizeof cfg.model);
+  cfg.address=0x44;
+  #if defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_IDF_TARGET_ESP32)
+    cfg.sda=21;cfg.scl=22;
+  #else
+    cfg.sda=4;cfg.scl=5;
+  #endif
+  return true;
+#endif
+}
+
+uint8_t checksum(const uint8_t *data){
   uint8_t crc=255;
   for(int i=0;i<2;i++){
     crc ^= data[i];
-    for(int j=0;j<8;j++) crc=(crc<<1)^((crc&128)?0x31:0);
+    for(int j=0;j<8;j++)crc=(crc<<1)^((crc&128)?0x31:0);
   }
   return crc;
 }
 
 bool readWords(uint8_t cmd,uint16_t &a,uint16_t &b){
-  Wire.beginTransmission(0x44);
+  Wire.beginTransmission(cfg.address);
   Wire.write(cmd);
-  if(Wire.endTransmission()!=0) return false;
+  if(Wire.endTransmission()!=0)return false;
   delay(12);
-  if(Wire.requestFrom(0x44,6)!=6) return false;
+  if(Wire.requestFrom(cfg.address,(uint8_t)6)!=6)return false;
   uint8_t raw[6];
-  for(auto &v:raw) v=Wire.read();
-  if(checksum(raw)!=raw[2] || checksum(raw+3)!=raw[5]) return false;
+  for(auto &v:raw)v=Wire.read();
+  if(checksum(raw)!=raw[2] || checksum(raw+3)!=raw[5])return false;
   a=256*raw[0]+raw[1];
   b=256*raw[3]+raw[4];
   return true;
 }
 
+#ifndef TABBY_USB
 void discover(){
   if(WiFi.status()!=WL_CONNECTED){
     if(listening)listener.stop();
     listening=false;
     return;
   }
-  if(!listening) listening=listener.begin(8788);
+  if(!listening)listening=listener.begin(8788);
   if(!listening)return;
   int size=listener.parsePacket();
   if(size<=0)return;
   char query[64]={};
-  int got=listener.read(query,sizeof(query)-1);
+  int got=listener.read((uint8_t*)query,sizeof(query)-1);
   const char prefix[]="TURTLELOG/2 ";
   const size_t len=sizeof(prefix)-1;
-  if(size!=len+16||got!=size||strncmp(query,prefix,len)!=0)return;
+  if(size!=int(len+16)||got!=size||strncmp(query,prefix,len)!=0)return;
   if(strspn(query+len,"abcdef0123456789")!=16)return;
   IPAddress peer=listener.remoteIP();
   uint16_t port=listener.remotePort();
@@ -54,53 +115,82 @@ void discover(){
   if(lastReply!=0&&millis()-lastReply<400)return;
   lastReply=millis();
   char reply[160];
-  snprintf(reply,sizeof reply,"TURTLELOG/2 %s %s %s %08X %d %d",query+len,nodeName,board,
+  snprintf(reply,sizeof reply,"TURTLELOG/2 %s %s %s %08X %d %d",query+len,cfg.name,board,
            (unsigned)serialNumber,good?1:0,(int)WiFi.RSSI());
   if(listener.beginPacket(peer,port)){
     listener.write((const uint8_t*)reply,strlen(reply));
     listener.endPacket();
   }
 }
+#endif
 
 void setup(){
   Serial.begin(115200);
-  Wire.begin(4,5);
+  if(!loadProfile()){
+    for(;;){Serial.println("Missing or invalid Desert Tabby profile. Rebuild and flash the full file.");delay(3000);}
+  }
+#if defined(ARDUINO_ARCH_RP2040)
+  Wire.setSDA(cfg.sda); Wire.setSCL(cfg.scl); Wire.begin();
+  const char *id=rp2040.getChipID();
+  snprintf(board,sizeof board,"%08X",(unsigned)strtoul(id+strlen(id)-8,nullptr,16));
+#elif defined(ESP8266)
+  Wire.begin(cfg.sda,cfg.scl);
   snprintf(board,sizeof board,"%08X",(unsigned)ESP.getChipId());
-  WiFi.persistent(false);
-  WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(true);
-  WiFi.begin(networkName,networkPassword);
+#else
+  Wire.begin(cfg.sda,cfg.scl);
+  snprintf(board,sizeof board,"%08X",(unsigned)(ESP.getEfuseMac()>>16));
+#endif
+#ifndef TABBY_USB
+  #if !defined(ARDUINO_ARCH_RP2040)
+    WiFi.persistent(false);
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(true);
+  #endif
+  WiFi.begin(cfg.ssid,cfg.password);
+#endif
 }
 
 void loop(){
   uint32_t start=millis();
-  uint16_t a,b;
+  uint16_t a=0,b=0;
   serialNumber=0;
-  if(readWords(0x89,a,b)) serialNumber=(uint32_t(a)<<16)|b;
+  if(readWords(0x89,a,b))serialNumber=(uint32_t(a)<<16)|b;
   good=readWords(0xfd,a,b);
-  if(!good)Serial.println("SHT41 error - check wiring, address and CRC");
-  if(WiFi.status()!=WL_CONNECTED)Serial.println("Waiting for WiFi");
-  else {
+  int signal=0;
+#ifndef TABBY_USB
+  if(WiFi.status()==WL_CONNECTED)signal=(int)WiFi.RSSI();
+#endif
+  char values[64]={},body[270];
+  if(good){
+    float t=-45+175.0f*a/65535;
+    float h=constrain(-6+125.0f*b/65535,0.0f,100.0f);
+    snprintf(values,sizeof values,",\"t\":%.3f,\"h\":%.3f",t,h);
+  }
+  snprintf(body,sizeof body,"{\"id\":\"%s\",\"signal\":%d,\"board\":\"%s\",\"serial\":\"%08X\",\"sensor\":\"%s\",\"ok\":%s%s}",
+           cfg.name,signal,board,(unsigned)serialNumber,cfg.model,good?"true":"false",values);
+  Serial.println(body);
+#ifndef TABBY_USB
+  if(WiFi.status()!=WL_CONNECTED){
+    Serial.println("Waiting for WiFi");
+    static uint32_t retry=0;
+    if(millis()-retry>=30000){ retry=millis();WiFi.begin(cfg.ssid,cfg.password); }
+  }else{
     WiFiClient client;
     HTTPClient http;
-    if(http.begin(client,endpoint)){
+    if(http.begin(client,String(cfg.url))){
       http.setTimeout(3000);
       http.addHeader("Content-Type","application/json");
-      http.addHeader("X-Key",accessKey);
-      char body[230];
-      float t=good?(-45+175.0f*a/65535):0;
-      float h=good?constrain(-6+125.0f*b/65535,0.0f,100.0f):0;
-      snprintf(body,sizeof body,"{\"id\":\"%s\",\"t\":%.3f,\"h\":%.3f,\"signal\":%d,\"board\":\"%s\",\"serial\":\"%08X\",\"ok\":%s}",
-               nodeName,t,h,(int)WiFi.RSSI(),board,(unsigned)serialNumber,good?"true":"false");
-      // Never send a zero substitute as a measurement to a legacy server.
-      if(!good){
-        snprintf(body,sizeof body,"{\"id\":\"%s\",\"signal\":%d,\"board\":\"%s\",\"serial\":\"%08X\",\"ok\":false}",
-                 nodeName,(int)WiFi.RSSI(),board,(unsigned)serialNumber);
-      }
+      http.addHeader("X-Key",cfg.key);
       int status=http.POST(String(body));
-      Serial.printf("%s HTTP %d\n",body,status);
+      Serial.printf("HTTP %d\n",status);
       http.end();
-    } else Serial.println("Invalid endpoint");
+    }else Serial.println("Invalid endpoint");
   }
-  while(millis()-start<10000){discover();delay(25);}
+#endif
+  while(millis()-start<10000){
+#ifndef TABBY_USB
+    discover();
+#endif
+    delay(25);
+  }
 }

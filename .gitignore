@@ -1,0 +1,23 @@
+# Private firmware configuration, deployment secrets and recordings
+TurtleNode/settings.h
+sensor.env
+.env
+.env.*
+data/
+*.db
+*.db-*
+*.sqlite*
+*.csv
+*-events.json
+
+# Local build and test output
+__pycache__/
+*.py[cod]
+.venv/
+.pio/
+build/
+*.bin
+*.elf
+*.log
+.DS_Store
+Thumbs.db

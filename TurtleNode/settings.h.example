@@ -1,0 +1,5 @@
+const char nodeName[]="BoxTurtle"; // unique per board, 1-32 letters, digits, dash or underscore
+const char networkName[]="YOUR_WIFI";
+const char networkPassword[]="YOUR_PASSWORD";
+const char endpoint[]="http://192.168.1.100:8787/sample";
+const char accessKey[]="PASTE_INSTALLER_KEY";

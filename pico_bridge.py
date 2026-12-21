@@ -2,7 +2,7 @@
 import argparse
 import getpass
 import json
-import os, sqlite3, threading, hashlib, secrets
+import os, sqlite3, threading, hashlib, secrets, http.client
 from pathlib import Path
 import re
 import time
@@ -44,31 +44,62 @@ def enqueue(db,line):
         dropped=db.execute('delete from spool where id<=(select max(id)-3600 from spool)').rowcount
     if dropped: print('Queue full. Dropped oldest frame.',flush=True)
 
-def deliver(db,endpoint,key):
-    row=db.execute('select id,ts,body from spool order by id limit 1').fetchone()
-    if not row: return False
-    index,at,raw=row
+def deliver(db,endpoint,key,prioritize=True):
+    # Give a new USB reading a path past the backlog, even after a long outage.
+    # Alternate with oldest-first service to avoid starving a previous boot.
+    now=time.time()
+    first=db.execute('select id,ts,body from spool order by id limit 7').fetchall()
+    if not first: return False
+    latest=db.execute('select id,ts,body from spool order by id desc limit 1').fetchone()
+    if not latest: return False
+    index,at,raw=latest if prioritize and now-latest[1]<12 else first[0]
     item=json.loads(raw)
-    item['age_ms']=max(0,round(1000*(time.time()-at)))
+    item['age_ms']=max(0,round(1000*(now-at)))
     item['queued']=db.execute('select count(*)-1 from spool').fetchone()[0]
+    ids=[index]
+    history=[]
+    for old_id,old_time,old_raw in first[:6]:
+        if old_id>=index: break
+        old=json.loads(old_raw)
+        if any(old.get(k)!=item.get(k) for k in ('boot','board','id','sensor')): break
+        if not (type(old['seq']) is int and type(item['seq']) is int and old['seq']<item['seq']): break
+        elapsed=round((at-old_time)*1000)
+        if not 0<elapsed<=604800000 or now-old_time>604800: break
+        history.append([old['seq'],elapsed,old.get('t',0),old.get('h',0),old['serial'],old['ok']])
+        ids.append(old_id)
+    if history: item['history']=history
     if item['age_ms']>604800000:
         print('Expired USB frame older than 7 days',flush=True)
+        ids=[index]
     else:
         try: upload(item,endpoint,key)
         except urllib.error.HTTPError as exc:
             if exc.code!=400: raise
-            print('Invalid frame rejected by collector',flush=True)
-    with db: db.execute('delete from spool where id=?',(index,))
+            # Isolate a bad record. Never discard an entire rejected batch.
+            ids=[index]
+            if history:
+                del item['history']
+                try: upload(item,endpoint,key)
+                except urllib.error.HTTPError as single:
+                    if single.code!=400: raise
+                    print('Invalid USB frame rejected by collector',flush=True)
+            else: print('Invalid USB frame rejected by collector',flush=True)
+    with db: db.executemany('delete from spool where id=?',[(i,) for i in ids])
     return True
 
 def relay(path,endpoint,key,ready):
     db=sqlite3.connect(path,timeout=10)
+    prioritize=True
     while True:
         try:
-            if not deliver(db,endpoint,key):
+            if deliver(db,endpoint,key,prioritize):
+                prioritize=not prioritize
+            else:
+                prioritize=True
                 ready.wait(1)
                 ready.clear()
-        except (OSError,sqlite3.Error) as exc:
+        except (OSError,sqlite3.Error,http.client.HTTPException) as exc:
+            prioritize=True
             print('Retaining queued USB frames:',exc,flush=True)
             time.sleep(2)
 

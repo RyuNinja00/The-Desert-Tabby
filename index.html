@@ -284,6 +284,13 @@ select{line-height:normal;padding-block:5px}
 #fields .group{margin:10px 0}
 #reportBody{display:none}
 @media print{.controls,.serverOnly{display:none!important}body.runPrint main{display:none!important}body.runPrint #reportBody{display:block}#reportBody section{break-inside:avoid;border-top:2px solid var(--accent);padding:12px 0}#reportBody p{padding:4px 0;overflow-wrap:anywhere}}
+.checkRow{display:grid;grid-template-columns:minmax(0,1fr) 84px;align-items:center;gap:2px 8px}
+.checkRow small{grid-column:1/-1}.checkHero{background:#fbebd4;border-radius:12px;padding:14px;margin:14px 0}
+.checkHero progress{display:block;width:100%;height:13px;accent-color:#9f482b;margin:8px 0}
+.checkHero small{display:block}.checkStats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.checkStats div{background:#faf5ed;border-radius:9px;padding:8px}.checkStats b{font-size:17px}
+.checkIssue{color:#963b24}.checkStats small{line-height:1.3}
+@media(max-width:480px){.checkStats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 
 <header><div class="wrap row">
@@ -305,7 +312,7 @@ select{line-height:normal;padding-block:5px}
 <div id="dashboard">
 <div id="reportBrand" hidden><div class="badge"><img alt=""></div>The Desert Tabby</div><div id="reportHead"></div>
 <div class="row title"><div><h2 id="projectTitle">Sensor overview</h2><div id="connection">Connecting…</div></div>
-<div class="group"><button class="serverOnly" disabled id="lab">Experiments</button><button class="serverOnly" disabled id="alerts">Alerts</button><button id="targets">Local RH limits</button><button id="add" disabled class="primary">＋ Log event</button></div></div>
+<div class="group"><button class="serverOnly" disabled id="check">Sensor check</button><button class="serverOnly" disabled id="lab">Experiments</button><button class="serverOnly" disabled id="alerts">Alerts</button><button id="targets">Local RH limits</button><button id="add" disabled class="primary">＋ Log event</button></div></div>
 <div hidden class="runstrip" id="activeRun"></div><div id="cards"></div>
 <div id="empty" class="panel" hidden><h3>No sensors assigned yet</h3><p id="defaultInfo"></p>
 <div class="group" style="margin-top:14px"><button id="reserve">Add sensor</button><button id="choose">Choose existing</button><a id="explore" href="?demo=1">Explore demo</a></div></div>
@@ -367,7 +374,7 @@ select{line-height:normal;padding-block:5px}
 <p class="muted">Use the server’s LAN address. The downloaded firmware contains your Wi-Fi password and sensor key. Keep it private and delete it after flashing.</p>
 </div>
 <div id="usbFields" hidden><p>A standard Pico has no Wi-Fi. Keep it connected over USB to a computer running the included Python bridge.</p>
-<a id="bridgeDownload" href="data:text/plain;base64,IiIiRm9yd2FyZCBvbmUgbm9uLXdpcmVsZXNzIFBpY28gdmlhIFVTQi4gUnVuIG9uZSBjb3B5IGZvciBlYWNoIHNlcmlhbCBwb3J0LiIiIgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdldHBhc3MKaW1wb3J0IGpzb24KaW1wb3J0IG9zLCBzcWxpdGUzLCB0aHJlYWRpbmcsIGhhc2hsaWIsIHNlY3JldHMKZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCmltcG9ydCByZQppbXBvcnQgdGltZQppbXBvcnQgdXJsbGliLmVycm9yCmltcG9ydCB1cmxsaWIucmVxdWVzdAoKZGVmIHBhcnNlKGxpbmUpOgogICAgc2FtcGxlID0ganNvbi5sb2FkcyhsaW5lKQogICAgaWYgbm90IGlzaW5zdGFuY2Uoc2FtcGxlLCBkaWN0KSBvciBub3QgcmUuZnVsbG1hdGNoKHInW0EtWmEtejAtOV1bQS1aYS16MC05Xy1dezAsMzF9Jywgc3RyKHNhbXBsZS5nZXQoJ2lkJywnJykpKToKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCdVbmV4cGVjdGVkIG5vZGUgbmFtZScpCiAgICAjIERvIG5vdCBhbGxvdyBhIHNlcmlhbCBkZXZpY2UgdG8gY2hvb3NlIHRoZSBVUkwsIGtleSBvciByZXF1ZXN0IHR5cGUuCiAgICBwYXlsb2FkID0ge2s6c2FtcGxlW2tdIGZvciBrIGluICgnaWQnLCdib2FyZCcsJ3NlcmlhbCcsJ3NlbnNvcicsJ29rJyl9CiAgICBwYXlsb2FkWydzaWduYWwnXSA9IDAKICAgIGlmIHBheWxvYWRbJ29rJ106CiAgICAgICAgcGF5bG9hZC51cGRhdGUodD1zYW1wbGVbJ3QnXSwgaD1zYW1wbGVbJ2gnXSkKICAgIGlmICdib290JyBpbiBzYW1wbGU6CiAgICAgICAgZm9yIGZpZWxkIGluICgnYm9vdCcsJ3NlcScsJ2Z3JywnaW50ZXJ2YWwnLCdxdWV1ZWQnLCdkcm9wcGVkJywndXAnKToKICAgICAgICAgICAgcGF5bG9hZFtmaWVsZF09c2FtcGxlW2ZpZWxkXQogICAgcmV0dXJuIHBheWxvYWQKCmRlZiBmb3J3YXJkKGxpbmUsZW5kcG9pbnQsa2V5KToKICAgIHVwbG9hZChwYXJzZShsaW5lKSxlbmRwb2ludCxrZXkpCgpkZWYgdXBsb2FkKHBheWxvYWQsZW5kcG9pbnQsa2V5KToKICAgIHJlcSA9IHVybGxpYi5yZXF1ZXN0LlJlcXVlc3QoZW5kcG9pbnQsanNvbi5kdW1wcyhwYXlsb2FkLGFsbG93X25hbj1GYWxzZSkuZW5jb2RlKCksCiAgICAgICAgeydDb250ZW50LVR5cGUnOidhcHBsaWNhdGlvbi9qc29uJywnWC1LZXknOmtleX0pCiAgICBjbGFzcyBOb1JlZGlyZWN0KHVybGxpYi5yZXF1ZXN0LkhUVFBSZWRpcmVjdEhhbmRsZXIpOgogICAgICAgIGRlZiByZWRpcmVjdF9yZXF1ZXN0KHNlbGYsKmFyZ3MpOgogICAgICAgICAgICByZXR1cm4gTm9uZQogICAgd2l0aCB1cmxsaWIucmVxdWVzdC5idWlsZF9vcGVuZXIodXJsbGliLnJlcXVlc3QuUHJveHlIYW5kbGVyKHt9KSxOb1JlZGlyZWN0KS5vcGVuKHJlcSx0aW1lb3V0PTUpIGFzIHJlcGx5OgogICAgICAgIHByaW50KHBheWxvYWRbJ2lkJ10scmVwbHkuc3RhdHVzLCdyZWFkaW5nJyBpZiBwYXlsb2FkWydvayddIGVsc2UgJ2NoZWNrIHdpcmluZycsZmx1c2g9VHJ1ZSkKCmRlZiBlbnF1ZXVlKGRiLGxpbmUpOgogICAgc2FtcGxlPXBhcnNlKGxpbmUpCiAgICBpZiAnYm9vdCcgbm90IGluIHNhbXBsZToKICAgICAgICBzYW1wbGUudXBkYXRlKGJvb3Q9c2VjcmV0cy50b2tlbl9oZXgoOCkudXBwZXIoKSxzZXE9MSxmdz0nMi4yJykKICAgIHdpdGggZGI6CiAgICAgICAgZGIuZXhlY3V0ZSgnaW5zZXJ0IGludG8gc3Bvb2wodHMsYm9keSkgdmFsdWVzKD8sPyknLCh0aW1lLnRpbWUoKSxqc29uLmR1bXBzKHNhbXBsZSxhbGxvd19uYW49RmFsc2UpKSkKICAgICAgICBkcm9wcGVkPWRiLmV4ZWN1dGUoJ2RlbGV0ZSBmcm9tIHNwb29sIHdoZXJlIGlkPD0oc2VsZWN0IG1heChpZCktMzYwMCBmcm9tIHNwb29sKScpLnJvd2NvdW50CiAgICBpZiBkcm9wcGVkOiBwcmludCgnUXVldWUgZnVsbC4gRHJvcHBlZCBvbGRlc3QgZnJhbWUuJyxmbHVzaD1UcnVlKQoKZGVmIGRlbGl2ZXIoZGIsZW5kcG9pbnQsa2V5KToKICAgIHJvdz1kYi5leGVjdXRlKCdzZWxlY3QgaWQsdHMsYm9keSBmcm9tIHNwb29sIG9yZGVyIGJ5IGlkIGxpbWl0IDEnKS5mZXRjaG9uZSgpCiAgICBpZiBub3Qgcm93OiByZXR1cm4gRmFsc2UKICAgIGluZGV4LGF0LHJhdz1yb3cKICAgIGl0ZW09anNvbi5sb2FkcyhyYXcpCiAgICBpdGVtWydhZ2VfbXMnXT1tYXgoMCxyb3VuZCgxMDAwKih0aW1lLnRpbWUoKS1hdCkpKQogICAgaXRlbVsncXVldWVkJ109ZGIuZXhlY3V0ZSgnc2VsZWN0IGNvdW50KCopLTEgZnJvbSBzcG9vbCcpLmZldGNob25lKClbMF0KICAgIGlmIGl0ZW1bJ2FnZV9tcyddPjYwNDgwMDAwMDoKICAgICAgICBwcmludCgnRXhwaXJlZCBVU0IgZnJhbWUgb2xkZXIgdGhhbiA3IGRheXMnLGZsdXNoPVRydWUpCiAgICBlbHNlOgogICAgICAgIHRyeTogdXBsb2FkKGl0ZW0sZW5kcG9pbnQsa2V5KQogICAgICAgIGV4Y2VwdCB1cmxsaWIuZXJyb3IuSFRUUEVycm9yIGFzIGV4YzoKICAgICAgICAgICAgaWYgZXhjLmNvZGUhPTQwMDogcmFpc2UKICAgICAgICAgICAgcHJpbnQoJ0ludmFsaWQgZnJhbWUgcmVqZWN0ZWQgYnkgY29sbGVjdG9yJyxmbHVzaD1UcnVlKQogICAgd2l0aCBkYjogZGIuZXhlY3V0ZSgnZGVsZXRlIGZyb20gc3Bvb2wgd2hlcmUgaWQ9PycsKGluZGV4LCkpCiAgICByZXR1cm4gVHJ1ZQoKZGVmIHJlbGF5KHBhdGgsZW5kcG9pbnQsa2V5LHJlYWR5KToKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgaWYgbm90IGRlbGl2ZXIoZGIsZW5kcG9pbnQsa2V5KToKICAgICAgICAgICAgICAgIHJlYWR5LndhaXQoMSkKICAgICAgICAgICAgICAgIHJlYWR5LmNsZWFyKCkKICAgICAgICBleGNlcHQgKE9TRXJyb3Isc3FsaXRlMy5FcnJvcikgYXMgZXhjOgogICAgICAgICAgICBwcmludCgnUmV0YWluaW5nIHF1ZXVlZCBVU0IgZnJhbWVzOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgICAgIHRpbWUuc2xlZXAoMikKCmRlZiBtYWluKCk6CiAgICBpbXBvcnQgc2VyaWFsCiAgICBwYXJzZXI9YXJncGFyc2UuQXJndW1lbnRQYXJzZXIoZGVzY3JpcHRpb249X19kb2NfXykKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoJ3BvcnQnLGhlbHA9J0NPTTUgb3IgL2Rldi90dHlBQ00wJykKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoJ3NlcnZlcicsaGVscD0nRXhhbXBsZSBodHRwOi8vMTkyLjE2OC4xLjUwOjg3ODcnKQogICAgYXJncz1wYXJzZXIucGFyc2VfYXJncygpCiAgICBpZiBub3QgcmUuZnVsbG1hdGNoKHInaHR0cHM/Oi8vW0EtWmEtejAtOS4tXSsoOlswLTldKyk/Lz8nLGFyZ3Muc2VydmVyKToKICAgICAgICBwYXJzZXIuZXJyb3IoJ1Byb3ZpZGUgb25seSB0aGUgc2VydmVyIGJhc2UgVVJMLCBpbmNsdWRpbmcgaHR0cDovLyBvciBodHRwczovLycpCiAgICBrZXk9b3MuZW52aXJvbi5nZXQoJ1NFTlNPUl9LRVknKSBvciBnZXRwYXNzLmdldHBhc3MoJ0Rlc2VydCBUYWJieSBzZW5zb3Iga2V5OiAnKQogICAgZW5kcG9pbnQ9YXJncy5zZXJ2ZXIucnN0cmlwKCcvJykrJy9zYW1wbGUnCiAgICBmb2xkZXI9UGF0aC5ob21lKCkvJy5kZXNlcnQtdGFiYnknCiAgICBmb2xkZXIubWtkaXIobW9kZT0wbzcwMCxleGlzdF9vaz1UcnVlKQogICAgcGF0aD1mb2xkZXIvKGhhc2hsaWIuc2hhMjU2KChhcmdzLnBvcnQrJyAnK2VuZHBvaW50KS5lbmNvZGUoKSkuaGV4ZGlnZXN0KClbOjE2XSsnLmRiJykKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICBkYi5leGVjdXRlKCdwcmFnbWEgam91cm5hbF9tb2RlPXdhbCcpCiAgICBkYi5leGVjdXRlKCdjcmVhdGUgdGFibGUgaWYgbm90IGV4aXN0cyBzcG9vbChpZCBpbnRlZ2VyIHByaW1hcnkga2V5LHRzIHJlYWwsYm9keSB0ZXh0KScpCiAgICByZWFkeT10aHJlYWRpbmcuRXZlbnQoKQogICAgdGhyZWFkaW5nLlRocmVhZCh0YXJnZXQ9cmVsYXksYXJncz0ocGF0aCxlbmRwb2ludCxrZXkscmVhZHkpLGRhZW1vbj1UcnVlKS5zdGFydCgpCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBzZXJpYWwuU2VyaWFsKGFyZ3MucG9ydCwxMTUyMDAsdGltZW91dD0yKSBhcyBwb3J0OgogICAgICAgICAgICAgICAgd2hpbGUgVHJ1ZToKICAgICAgICAgICAgICAgICAgICBsaW5lPXBvcnQucmVhZF91bnRpbChzaXplPTUxMikKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbGluZS5zdHJpcCgpOgogICAgICAgICAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgICAgICAgICAgZW5xdWV1ZShkYixsaW5lKQogICAgICAgICAgICAgICAgICAgICAgICByZWFkeS5zZXQoKQogICAgICAgICAgICAgICAgICAgIGV4Y2VwdCAoS2V5RXJyb3IsVmFsdWVFcnJvcixUeXBlRXJyb3IpOgogICAgICAgICAgICAgICAgICAgICAgICBwcmludCgnSWdub3JlZCBpbmNvbXBsZXRlIHNlcmlhbCBmcmFtZScsZmx1c2g9VHJ1ZSkKICAgICAgICAgICAgICAgICAgICBleGNlcHQgKHVybGxpYi5lcnJvci5VUkxFcnJvcixUaW1lb3V0RXJyb3IsT1NFcnJvcikgYXMgZXhjOgogICAgICAgICAgICAgICAgICAgICAgICBwcmludCgnVXBsb2FkIGZhaWxlZDonLGV4YyxmbHVzaD1UcnVlKQogICAgICAgIGV4Y2VwdCBzZXJpYWwuU2VyaWFsRXhjZXB0aW9uIGFzIGV4YzoKICAgICAgICAgICAgcHJpbnQoJ1dhaXRpbmcgZm9yIFVTQjonLGV4YyxmbHVzaD1UcnVlKQogICAgICAgICAgICB0aW1lLnNsZWVwKDMpCgppZiBfX25hbWVfXz09J19fbWFpbl9fJzoKICAgIG1haW4oKQo=" download="pico_bridge.py">Download USB bridge</a></div>
+<a id="bridgeDownload" href="data:text/plain;base64,IiIiRm9yd2FyZCBvbmUgbm9uLXdpcmVsZXNzIFBpY28gdmlhIFVTQi4gUnVuIG9uZSBjb3B5IGZvciBlYWNoIHNlcmlhbCBwb3J0LiIiIgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdldHBhc3MKaW1wb3J0IGpzb24KaW1wb3J0IG9zLCBzcWxpdGUzLCB0aHJlYWRpbmcsIGhhc2hsaWIsIHNlY3JldHMsIGh0dHAuY2xpZW50CmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAppbXBvcnQgcmUKaW1wb3J0IHRpbWUKaW1wb3J0IHVybGxpYi5lcnJvcgppbXBvcnQgdXJsbGliLnJlcXVlc3QKCmRlZiBwYXJzZShsaW5lKToKICAgIHNhbXBsZSA9IGpzb24ubG9hZHMobGluZSkKICAgIGlmIG5vdCBpc2luc3RhbmNlKHNhbXBsZSwgZGljdCkgb3Igbm90IHJlLmZ1bGxtYXRjaChyJ1tBLVphLXowLTldW0EtWmEtejAtOV8tXXswLDMxfScsIHN0cihzYW1wbGUuZ2V0KCdpZCcsJycpKSk6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcignVW5leHBlY3RlZCBub2RlIG5hbWUnKQogICAgIyBEbyBub3QgYWxsb3cgYSBzZXJpYWwgZGV2aWNlIHRvIGNob29zZSB0aGUgVVJMLCBrZXkgb3IgcmVxdWVzdCB0eXBlLgogICAgcGF5bG9hZCA9IHtrOnNhbXBsZVtrXSBmb3IgayBpbiAoJ2lkJywnYm9hcmQnLCdzZXJpYWwnLCdzZW5zb3InLCdvaycpfQogICAgcGF5bG9hZFsnc2lnbmFsJ10gPSAwCiAgICBpZiBwYXlsb2FkWydvayddOgogICAgICAgIHBheWxvYWQudXBkYXRlKHQ9c2FtcGxlWyd0J10sIGg9c2FtcGxlWydoJ10pCiAgICBpZiAnYm9vdCcgaW4gc2FtcGxlOgogICAgICAgIGZvciBmaWVsZCBpbiAoJ2Jvb3QnLCdzZXEnLCdmdycsJ2ludGVydmFsJywncXVldWVkJywnZHJvcHBlZCcsJ3VwJyk6CiAgICAgICAgICAgIHBheWxvYWRbZmllbGRdPXNhbXBsZVtmaWVsZF0KICAgIHJldHVybiBwYXlsb2FkCgpkZWYgZm9yd2FyZChsaW5lLGVuZHBvaW50LGtleSk6CiAgICB1cGxvYWQocGFyc2UobGluZSksZW5kcG9pbnQsa2V5KQoKZGVmIHVwbG9hZChwYXlsb2FkLGVuZHBvaW50LGtleSk6CiAgICByZXEgPSB1cmxsaWIucmVxdWVzdC5SZXF1ZXN0KGVuZHBvaW50LGpzb24uZHVtcHMocGF5bG9hZCxhbGxvd19uYW49RmFsc2UpLmVuY29kZSgpLAogICAgICAgIHsnQ29udGVudC1UeXBlJzonYXBwbGljYXRpb24vanNvbicsJ1gtS2V5JzprZXl9KQogICAgY2xhc3MgTm9SZWRpcmVjdCh1cmxsaWIucmVxdWVzdC5IVFRQUmVkaXJlY3RIYW5kbGVyKToKICAgICAgICBkZWYgcmVkaXJlY3RfcmVxdWVzdChzZWxmLCphcmdzKToKICAgICAgICAgICAgcmV0dXJuIE5vbmUKICAgIHdpdGggdXJsbGliLnJlcXVlc3QuYnVpbGRfb3BlbmVyKHVybGxpYi5yZXF1ZXN0LlByb3h5SGFuZGxlcih7fSksTm9SZWRpcmVjdCkub3BlbihyZXEsdGltZW91dD01KSBhcyByZXBseToKICAgICAgICBwcmludChwYXlsb2FkWydpZCddLHJlcGx5LnN0YXR1cywncmVhZGluZycgaWYgcGF5bG9hZFsnb2snXSBlbHNlICdjaGVjayB3aXJpbmcnLGZsdXNoPVRydWUpCgpkZWYgZW5xdWV1ZShkYixsaW5lKToKICAgIHNhbXBsZT1wYXJzZShsaW5lKQogICAgaWYgJ2Jvb3QnIG5vdCBpbiBzYW1wbGU6CiAgICAgICAgc2FtcGxlLnVwZGF0ZShib290PXNlY3JldHMudG9rZW5faGV4KDgpLnVwcGVyKCksc2VxPTEsZnc9JzIuMicpCiAgICB3aXRoIGRiOgogICAgICAgIGRiLmV4ZWN1dGUoJ2luc2VydCBpbnRvIHNwb29sKHRzLGJvZHkpIHZhbHVlcyg/LD8pJywodGltZS50aW1lKCksanNvbi5kdW1wcyhzYW1wbGUsYWxsb3dfbmFuPUZhbHNlKSkpCiAgICAgICAgZHJvcHBlZD1kYi5leGVjdXRlKCdkZWxldGUgZnJvbSBzcG9vbCB3aGVyZSBpZDw9KHNlbGVjdCBtYXgoaWQpLTM2MDAgZnJvbSBzcG9vbCknKS5yb3djb3VudAogICAgaWYgZHJvcHBlZDogcHJpbnQoJ1F1ZXVlIGZ1bGwuIERyb3BwZWQgb2xkZXN0IGZyYW1lLicsZmx1c2g9VHJ1ZSkKCmRlZiBkZWxpdmVyKGRiLGVuZHBvaW50LGtleSxwcmlvcml0aXplPVRydWUpOgogICAgIyBHaXZlIGEgbmV3IFVTQiByZWFkaW5nIGEgcGF0aCBwYXN0IHRoZSBiYWNrbG9nLCBldmVuIGFmdGVyIGEgbG9uZyBvdXRhZ2UuCiAgICAjIEFsdGVybmF0ZSB3aXRoIG9sZGVzdC1maXJzdCBzZXJ2aWNlIHRvIGF2b2lkIHN0YXJ2aW5nIGEgcHJldmlvdXMgYm9vdC4KICAgIG5vdz10aW1lLnRpbWUoKQogICAgZmlyc3Q9ZGIuZXhlY3V0ZSgnc2VsZWN0IGlkLHRzLGJvZHkgZnJvbSBzcG9vbCBvcmRlciBieSBpZCBsaW1pdCA3JykuZmV0Y2hhbGwoKQogICAgaWYgbm90IGZpcnN0OiByZXR1cm4gRmFsc2UKICAgIGxhdGVzdD1kYi5leGVjdXRlKCdzZWxlY3QgaWQsdHMsYm9keSBmcm9tIHNwb29sIG9yZGVyIGJ5IGlkIGRlc2MgbGltaXQgMScpLmZldGNob25lKCkKICAgIGlmIG5vdCBsYXRlc3Q6IHJldHVybiBGYWxzZQogICAgaW5kZXgsYXQscmF3PWxhdGVzdCBpZiBwcmlvcml0aXplIGFuZCBub3ctbGF0ZXN0WzFdPDEyIGVsc2UgZmlyc3RbMF0KICAgIGl0ZW09anNvbi5sb2FkcyhyYXcpCiAgICBpdGVtWydhZ2VfbXMnXT1tYXgoMCxyb3VuZCgxMDAwKihub3ctYXQpKSkKICAgIGl0ZW1bJ3F1ZXVlZCddPWRiLmV4ZWN1dGUoJ3NlbGVjdCBjb3VudCgqKS0xIGZyb20gc3Bvb2wnKS5mZXRjaG9uZSgpWzBdCiAgICBpZHM9W2luZGV4XQogICAgaGlzdG9yeT1bXQogICAgZm9yIG9sZF9pZCxvbGRfdGltZSxvbGRfcmF3IGluIGZpcnN0Wzo2XToKICAgICAgICBpZiBvbGRfaWQ+PWluZGV4OiBicmVhawogICAgICAgIG9sZD1qc29uLmxvYWRzKG9sZF9yYXcpCiAgICAgICAgaWYgYW55KG9sZC5nZXQoaykhPWl0ZW0uZ2V0KGspIGZvciBrIGluICgnYm9vdCcsJ2JvYXJkJywnaWQnLCdzZW5zb3InKSk6IGJyZWFrCiAgICAgICAgaWYgbm90ICh0eXBlKG9sZFsnc2VxJ10pIGlzIGludCBhbmQgdHlwZShpdGVtWydzZXEnXSkgaXMgaW50IGFuZCBvbGRbJ3NlcSddPGl0ZW1bJ3NlcSddKTogYnJlYWsKICAgICAgICBlbGFwc2VkPXJvdW5kKChhdC1vbGRfdGltZSkqMTAwMCkKICAgICAgICBpZiBub3QgMDxlbGFwc2VkPD02MDQ4MDAwMDAgb3Igbm93LW9sZF90aW1lPjYwNDgwMDogYnJlYWsKICAgICAgICBoaXN0b3J5LmFwcGVuZChbb2xkWydzZXEnXSxlbGFwc2VkLG9sZC5nZXQoJ3QnLDApLG9sZC5nZXQoJ2gnLDApLG9sZFsnc2VyaWFsJ10sb2xkWydvayddXSkKICAgICAgICBpZHMuYXBwZW5kKG9sZF9pZCkKICAgIGlmIGhpc3Rvcnk6IGl0ZW1bJ2hpc3RvcnknXT1oaXN0b3J5CiAgICBpZiBpdGVtWydhZ2VfbXMnXT42MDQ4MDAwMDA6CiAgICAgICAgcHJpbnQoJ0V4cGlyZWQgVVNCIGZyYW1lIG9sZGVyIHRoYW4gNyBkYXlzJyxmbHVzaD1UcnVlKQogICAgICAgIGlkcz1baW5kZXhdCiAgICBlbHNlOgogICAgICAgIHRyeTogdXBsb2FkKGl0ZW0sZW5kcG9pbnQsa2V5KQogICAgICAgIGV4Y2VwdCB1cmxsaWIuZXJyb3IuSFRUUEVycm9yIGFzIGV4YzoKICAgICAgICAgICAgaWYgZXhjLmNvZGUhPTQwMDogcmFpc2UKICAgICAgICAgICAgIyBJc29sYXRlIGEgYmFkIHJlY29yZC4gTmV2ZXIgZGlzY2FyZCBhbiBlbnRpcmUgcmVqZWN0ZWQgYmF0Y2guCiAgICAgICAgICAgIGlkcz1baW5kZXhdCiAgICAgICAgICAgIGlmIGhpc3Rvcnk6CiAgICAgICAgICAgICAgICBkZWwgaXRlbVsnaGlzdG9yeSddCiAgICAgICAgICAgICAgICB0cnk6IHVwbG9hZChpdGVtLGVuZHBvaW50LGtleSkKICAgICAgICAgICAgICAgIGV4Y2VwdCB1cmxsaWIuZXJyb3IuSFRUUEVycm9yIGFzIHNpbmdsZToKICAgICAgICAgICAgICAgICAgICBpZiBzaW5nbGUuY29kZSE9NDAwOiByYWlzZQogICAgICAgICAgICAgICAgICAgIHByaW50KCdJbnZhbGlkIFVTQiBmcmFtZSByZWplY3RlZCBieSBjb2xsZWN0b3InLGZsdXNoPVRydWUpCiAgICAgICAgICAgIGVsc2U6IHByaW50KCdJbnZhbGlkIFVTQiBmcmFtZSByZWplY3RlZCBieSBjb2xsZWN0b3InLGZsdXNoPVRydWUpCiAgICB3aXRoIGRiOiBkYi5leGVjdXRlbWFueSgnZGVsZXRlIGZyb20gc3Bvb2wgd2hlcmUgaWQ9PycsWyhpLCkgZm9yIGkgaW4gaWRzXSkKICAgIHJldHVybiBUcnVlCgpkZWYgcmVsYXkocGF0aCxlbmRwb2ludCxrZXkscmVhZHkpOgogICAgZGI9c3FsaXRlMy5jb25uZWN0KHBhdGgsdGltZW91dD0xMCkKICAgIHByaW9yaXRpemU9VHJ1ZQogICAgd2hpbGUgVHJ1ZToKICAgICAgICB0cnk6CiAgICAgICAgICAgIGlmIGRlbGl2ZXIoZGIsZW5kcG9pbnQsa2V5LHByaW9yaXRpemUpOgogICAgICAgICAgICAgICAgcHJpb3JpdGl6ZT1ub3QgcHJpb3JpdGl6ZQogICAgICAgICAgICBlbHNlOgogICAgICAgICAgICAgICAgcHJpb3JpdGl6ZT1UcnVlCiAgICAgICAgICAgICAgICByZWFkeS53YWl0KDEpCiAgICAgICAgICAgICAgICByZWFkeS5jbGVhcigpCiAgICAgICAgZXhjZXB0IChPU0Vycm9yLHNxbGl0ZTMuRXJyb3IsaHR0cC5jbGllbnQuSFRUUEV4Y2VwdGlvbikgYXMgZXhjOgogICAgICAgICAgICBwcmlvcml0aXplPVRydWUKICAgICAgICAgICAgcHJpbnQoJ1JldGFpbmluZyBxdWV1ZWQgVVNCIGZyYW1lczonLGV4YyxmbHVzaD1UcnVlKQogICAgICAgICAgICB0aW1lLnNsZWVwKDIpCgpkZWYgbWFpbigpOgogICAgaW1wb3J0IHNlcmlhbAogICAgcGFyc2VyPWFyZ3BhcnNlLkFyZ3VtZW50UGFyc2VyKGRlc2NyaXB0aW9uPV9fZG9jX18pCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCdwb3J0JyxoZWxwPSdDT001IG9yIC9kZXYvdHR5QUNNMCcpCiAgICBwYXJzZXIuYWRkX2FyZ3VtZW50KCdzZXJ2ZXInLGhlbHA9J0V4YW1wbGUgaHR0cDovLzE5Mi4xNjguMS41MDo4Nzg3JykKICAgIGFyZ3M9cGFyc2VyLnBhcnNlX2FyZ3MoKQogICAgaWYgbm90IHJlLmZ1bGxtYXRjaChyJ2h0dHBzPzovL1tBLVphLXowLTkuLV0rKDpbMC05XSspPy8/JyxhcmdzLnNlcnZlcik6CiAgICAgICAgcGFyc2VyLmVycm9yKCdQcm92aWRlIG9ubHkgdGhlIHNlcnZlciBiYXNlIFVSTCwgaW5jbHVkaW5nIGh0dHA6Ly8gb3IgaHR0cHM6Ly8nKQogICAga2V5PW9zLmVudmlyb24uZ2V0KCdTRU5TT1JfS0VZJykgb3IgZ2V0cGFzcy5nZXRwYXNzKCdEZXNlcnQgVGFiYnkgc2Vuc29yIGtleTogJykKICAgIGVuZHBvaW50PWFyZ3Muc2VydmVyLnJzdHJpcCgnLycpKycvc2FtcGxlJwogICAgZm9sZGVyPVBhdGguaG9tZSgpLycuZGVzZXJ0LXRhYmJ5JwogICAgZm9sZGVyLm1rZGlyKG1vZGU9MG83MDAsZXhpc3Rfb2s9VHJ1ZSkKICAgIHBhdGg9Zm9sZGVyLyhoYXNobGliLnNoYTI1NigoYXJncy5wb3J0KycgJytlbmRwb2ludCkuZW5jb2RlKCkpLmhleGRpZ2VzdCgpWzoxNl0rJy5kYicpCiAgICBkYj1zcWxpdGUzLmNvbm5lY3QocGF0aCx0aW1lb3V0PTEwKQogICAgZGIuZXhlY3V0ZSgncHJhZ21hIGpvdXJuYWxfbW9kZT13YWwnKQogICAgZGIuZXhlY3V0ZSgnY3JlYXRlIHRhYmxlIGlmIG5vdCBleGlzdHMgc3Bvb2woaWQgaW50ZWdlciBwcmltYXJ5IGtleSx0cyByZWFsLGJvZHkgdGV4dCknKQogICAgcmVhZHk9dGhyZWFkaW5nLkV2ZW50KCkKICAgIHRocmVhZGluZy5UaHJlYWQodGFyZ2V0PXJlbGF5LGFyZ3M9KHBhdGgsZW5kcG9pbnQsa2V5LHJlYWR5KSxkYWVtb249VHJ1ZSkuc3RhcnQoKQogICAgd2hpbGUgVHJ1ZToKICAgICAgICB0cnk6CiAgICAgICAgICAgIHdpdGggc2VyaWFsLlNlcmlhbChhcmdzLnBvcnQsMTE1MjAwLHRpbWVvdXQ9MikgYXMgcG9ydDoKICAgICAgICAgICAgICAgIHdoaWxlIFRydWU6CiAgICAgICAgICAgICAgICAgICAgbGluZT1wb3J0LnJlYWRfdW50aWwoc2l6ZT01MTIpCiAgICAgICAgICAgICAgICAgICAgaWYgbm90IGxpbmUuc3RyaXAoKToKICAgICAgICAgICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgICAgICAgICB0cnk6CiAgICAgICAgICAgICAgICAgICAgICAgIGVucXVldWUoZGIsbGluZSkKICAgICAgICAgICAgICAgICAgICAgICAgcmVhZHkuc2V0KCkKICAgICAgICAgICAgICAgICAgICBleGNlcHQgKEtleUVycm9yLFZhbHVlRXJyb3IsVHlwZUVycm9yKToKICAgICAgICAgICAgICAgICAgICAgICAgcHJpbnQoJ0lnbm9yZWQgaW5jb21wbGV0ZSBzZXJpYWwgZnJhbWUnLGZsdXNoPVRydWUpCiAgICAgICAgICAgICAgICAgICAgZXhjZXB0ICh1cmxsaWIuZXJyb3IuVVJMRXJyb3IsVGltZW91dEVycm9yLE9TRXJyb3IpIGFzIGV4YzoKICAgICAgICAgICAgICAgICAgICAgICAgcHJpbnQoJ1VwbG9hZCBmYWlsZWQ6JyxleGMsZmx1c2g9VHJ1ZSkKICAgICAgICBleGNlcHQgc2VyaWFsLlNlcmlhbEV4Y2VwdGlvbiBhcyBleGM6CiAgICAgICAgICAgIHByaW50KCdXYWl0aW5nIGZvciBVU0I6JyxleGMsZmx1c2g9VHJ1ZSkKICAgICAgICAgICAgdGltZS5zbGVlcCgzKQoKaWYgX19uYW1lX189PSdfX21haW5fXyc6CiAgICBtYWluKCkK" download="pico_bridge.py">Download USB bridge</a></div>
 <div class="row fwActions"><button type="button" id="fwClear">Clear form</button><button id="fwBuild" class="primary" type="submit">Build &amp; download</button></div>
 <p id="fwStatus" role="status"></p><a id="fwAgain" hidden>Download again</a>
 </form>
@@ -381,7 +388,7 @@ select{line-height:normal;padding-block:5px}
 <p class="muted">Use a trusted copy of this page. Entered settings stay in this tab until you clear them or leave it. Use a trusted LAN or the offline builder.</p></section>
 </div></div>
 </section>
-<footer>The Desert Tabby 2.6 · Times shown in your local time zone. CSV uses UTC. Absolute humidity and dew point are estimates. <span id="local">Local limits apply in this browser. Configure persistent alerts under Sensors.</span></footer>
+<footer>The Desert Tabby 2.6.1 · Times shown in your local time zone. CSV uses UTC. Absolute humidity and dew point are estimates. <span id="local">Local limits apply in this browser. Configure persistent alerts under Sensors.</span></footer>
 </main><div id="reportBody"></div>
 <dialog id="entry"><form>
 <h2 id="formtitle">Log event</h2>
@@ -516,7 +523,7 @@ function nav(){
   filter.innerHTML='<option value="0">All projects</option>'+options(+filter.value)
   filter.dataset.rev=live.revision
  }
- for(const id of ['#settings','#newTab','#sensors','#firmwareTab','#lab','#alerts','#add'])$(id).disabled=false
+ for(const id of ['#settings','#newTab','#sensors','#firmwareTab','#lab','#alerts','#add','#check'])$(id).disabled=false
 }
 function openProject(id){
  closeBuilder()
@@ -597,6 +604,8 @@ function cards(){
   const alerts=live.unread[active]||0
   $('#alerts').textContent=alerts?'Alerts · '+alerts+' unread':'Alerts'
   $('#alerts').classList.toggle('warn',!!alerts)
+  const check=live.checks?.[active]
+  $('#check').textContent=check?.end>live.now?'Sensor check · '+ageLabel(check.end-live.now)+' left':'Sensor check'
   $('#lab').textContent=live.running[active]?'Experiments · #'+live.running[active]:'Experiments'
  }
  $('#targets').disabled=!list.length
@@ -764,7 +773,7 @@ async function commit(payload){
   const key=sessionKey||$('#workKey').value.trim()
   const res=await fetch('/projects',{method:'POST',headers:{'Content-Type':'application/json','X-Key':key},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)})
   if(res.status===403){sessionKey='';$('#workAuth').hidden=false;throw Error('Check ADMIN_KEY in sensor.env. Older installations may use SENSOR_KEY.')}
-  if(res.status===409){await poll();throw Error('Check active experiments and archives, then reopen this dialog. Assignments may have changed.')}
+  if(res.status===409){await poll();throw Error('Check experiments, sensor checks and archives, then reopen this dialog. Assignments may have changed.')}
   if(!res.ok)throw Error(res.status===422?'Name already in use.':'Could not save. Check node names and project names.')
   sessionKey=key;$('#workKey').value=''
   const state=await res.json();project=state.project;Object.assign(live,state)
@@ -1344,7 +1353,7 @@ async function operate(body,path='/control'){
  const key=sessionKey||$('#workKey').value.trim()
  const res=await fetch(path,{method:'POST',headers:{'X-Key':key,'Content-Type':'application/json'},body:JSON.stringify(body)})
  if(res.status===403){sessionKey='';$('#workAuth').hidden=false;throw Error('Enter ADMIN_KEY from sensor.env.')}
- if(res.status===409)throw Error('State changed or an experiment is using this item. Refresh and check the current run.')
+ if(res.status===409)throw Error('Refresh and check active experiments and sensor checks before editing this item.')
  if(!res.ok)throw Error('Check the fields, probe assignment and server connection.')
  sessionKey=key;$('#workKey').value=''
  return res
@@ -1468,6 +1477,87 @@ async function showLab(alertView=false){
 }
 $('#lab').onclick=()=>showLab()
 $('#alerts').onclick=()=>showLab(true)
+// A check records only its boundaries and selected nodes. Late uploads refine the report.
+function planCheck(project){
+ const list=assigned()
+ const settings=list.map((n,i)=>{
+  const b=live.boards.find(b=>b.name===n),seconds=b?.diag?.interval
+  const selected=[1,2,5,10].includes(seconds)?seconds:2
+  const select=[1,2,5,10].map(x=>'<option value="'+x+'" '+(x===selected?'selected':'')+'>'+x+' s</option>').join('')
+  return '<div class="checkRow"><label class="pick"><input class="includeNode" type="checkbox" checked>'+esc(n)+'</label>'+
+   '<select id="period'+i+'" aria-label="Expected interval for '+esc(n)+'">'+select+'</select>'+
+   (!seconds?'<small>Verify interval manually</small>':'')+'</div>'
+ }).join('')
+ form('New sensor check','<p>Choose the boards to test in '+esc(title(project))+'. Match the expected interval to each board. This does not change firmware.</p>'+
+  '<label>Duration<select id="duration"><option value="900">15 minutes · quick check</option><option value="3600">1 hour</option><option value="21600">6 hours</option><option value="86400">24 hours · endurance</option></select></label>'+
+  settings+'<p id="nominal"></p><small>The collector runs this check with the browser closed. Selected sensors stay assigned until the check ends.</small>',
+  'Start check',async()=>{
+   const sensors=selection()
+   if(!Object.keys(sensors).length)throw Error('Select a sensor first.')
+   const res=await operate({op:'checkStart',project,sensors,duration:num('#duration')})
+   const {cid}=await res.json()
+   await poll()
+   await showChecks(cid)
+  },()=>showChecks(),true,'Sensor check · '+title(project))
+ const selection=()=>Object.fromEntries([...document.querySelectorAll('.includeNode')].flatMap((el,i)=>el.checked?[[list[i],num('#period'+i)]]:[]))
+ const update=()=>{
+  const expected=Object.values(selection()).reduce((v,s)=>v+num('#duration')/s,0)
+  $('#nominal').textContent=expected.toLocaleString()+' expected readings across selected sensors'
+ }
+ for(const field of document.querySelectorAll('#fields select,#fields input'))field.onchange=update
+ update()
+}
+function checkExport(r){
+ const keys=['name','period','expected','valid','faults','missing','restarts','delayed','maxDelay','longest','meanInterval','boards','serials','issues']
+ const rows=[['check_id','project_id','start_utc','through_utc_exclusive','status','node','expected_interval_s','nominal_count','valid','faults','missing_sequences','observed_restarts','delayed_samples','max_replay_delay_s','longest_gap_s','mean_interval_s','boards','serials','issues']]
+ for(const v of r.sensors){
+  rows.push([r.cid,r.project,new Date(r.start*1000).toISOString(),new Date(r.end*1000).toISOString(),r.status,...keys.map(k=>Array.isArray(v[k])?v[k].join(' | '):v[k]??'')])
+ }
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([rows.map(row=>row.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
+ link.download='Tabby-check-'+r.cid+'.csv';link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+function checkSummary(r){
+ const n=x=>x==null?'—':x.toLocaleString()
+ const sensor=v=>section('<div class="row"><h3>'+esc(v.name)+'</h3><span class="tag '+(v.issues.length?'warn':'')+'">'+(v.issues.length?'Review':r.status==='Running'?'In progress':'No issues detected')+'</span></div>'+
+  '<p>'+n(v.valid)+' valid'+(v.expected?' / '+n(v.expected)+' nominal':'')+' · '+v.period+' s target</p>'+
+  '<div class="checkStats">'+[['Probe faults',n(v.faults)],['Missing sequences',n(v.missing)],['Restarts',n(v.restarts)],['Delayed readings',n(v.delayed)],['Mean interval',pretty(v.meanInterval,' s')],['Longest gap',pretty(v.longest,' s')]].map(([label,val])=>'<div><small>'+label+'</small><b>'+val+'</b></div>').join('')+'</div>'+
+  (v.delayed?'<small>Longest replay delay · '+pretty(v.maxDelay,' s')+'</small>':'')+
+  (v.issues.length?'<p class="checkIssue">'+v.issues.map(esc).join(' · ')+'</p>':''))
+ const total=k=>r.sensors.reduce((sum,v)=>sum+v[k],0)
+ const percent=Math.max(0,Math.min(100,(r.end-r.start)/(r.deadline-r.start)*100))
+ return '<div class="checkHero"><div class="row"><b>'+r.status+' · #'+r.cid+'</b><span>'+fmt(percent,1)+'% elapsed</span></div>'+
+ '<progress max="100" value="'+percent+'" aria-label="Elapsed check time"></progress>'+
+ '<p>'+n(total('valid'))+' valid'+(total('expected')?' / '+n(total('expected'))+' nominal so far':' · first interval')+'</p><small>'+when(r.start)+' – '+when(r.end)+'</small>'+
+ (r.status==='Running'?'<small>Scheduled finish · '+when(r.deadline)+'</small>':'')+'</div>'+
+ r.sensors.map(sensor).join('')+
+ '<details><summary>How to interpret this check</summary><p>Nominal counts use elapsed time and your chosen intervals. A gap includes time before the first and after the last valid reading. Missing sequences count holes within each board session, including known faults as accounted for. Restarts are changes of session for the same board. A dash means unavailable.</p><p>Delayed means a recorded replay age of at least one expected interval. A recovered reading still counts as valid. Refresh after queues drain. Review flags also include gaps over 2.5 intervals and total counts more than 1% away from nominal with one frame of tolerance. This checks continuity, not calibration.</p></details>'
+}
+let checkRequest=0
+async function showChecks(cid=0){
+ const project=active,request=++checkRequest
+ form('Sensor check','<p>Loading check history…</p>','Close',()=>workflow.close(),null,false,title(project))
+ let r
+ try{r=await get('/checks?project='+project+'&cid='+cid,AbortSignal.timeout(45000))}
+ catch{if(workflow.open&&request===checkRequest)$('#issue').textContent='Could not load the check. Reopen to retry.';return}
+ if(!workflow.open||request!==checkRequest||project!==active||$('#workTitle').textContent!=='Sensor check')return
+ const running=live.checks?.[project]?.end>live.now||r.status==='Running'
+ const selector=r.history.length?'<label>Check history<select id="checkHistory">'+r.history.map(c=>'<option value="'+c.cid+'" '+(c.cid===r.cid?'selected':'')+'>#'+c.cid+' · '+when(c.start)+'</option>').join('')+'</select></label>':''
+ $('#fields').innerHTML=selector+group((!running&&assigned().length?action('startCheck','New check'):'')+(r.cid?action('reloadCheck','Refresh')+action('exportCheck','↓ CSV'):'')+(r.status==='Running'?action('stopCheck','Stop early'):''))+
+ (r.cid?checkSummary(r):'<p>Track missed samples, restarts and faults over 15 minutes to 24 hours. You can close the browser and come back to review the results.</p>')+
+ (assigned().length?'':'<p>Add a sensor to this project before starting a check.</p>')
+ if($('#startCheck'))$('#startCheck').onclick=()=>planCheck(project)
+ if(!r.cid)return
+ $('#checkHistory').onchange=e=>showChecks(+e.target.value)
+ $('#reloadCheck').onclick=async()=>{await poll();showChecks(r.cid)}
+ $('#exportCheck').onclick=()=>checkExport(r)
+ if($('#stopCheck'))$('#stopCheck').onclick=()=>form('Stop check #'+r.cid+'?','<p>Keep the partial report. Logging will continue.</p>','Stop check',async()=>{
+  await operate({op:'checkStop',cid:r.cid,project})
+  await poll();await showChecks(r.cid)
+ },()=>showChecks(r.cid),true,title(project))
+}
+$('#check').onclick=()=>showChecks()
 if(demo)document.querySelectorAll('.serverOnly').forEach(el=>el.hidden=true)
 
 poll()

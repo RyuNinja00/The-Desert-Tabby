@@ -1,10 +1,12 @@
-# The Desert Tabby 2.6 | Multi-project humidity monitor
+# The Desert Tabby 2.6.1 | Multi-project humidity monitor
 
 Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
 
 **[Download the current project from main](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)** · Use the top-level files. The separate 2.1 demo, zip and old release belong to an earlier version.
 
-**New in 2.6** · Live updates, configurable intervals, outage recovery, shared alerts, backup and restore, calibration profiles, and named enclosure experiments. The monitoring service runs on a private LAN. The single-file firmware builder works offline.
+**New in 2.6.1** · Use **Sensor check** for a timed continuity report, including sequence gaps, probe faults and recovered data. The updated USB bridge prioritizes recent readings during recovery. Existing 2.6 boards need no reflash.
+
+**Included from 2.6** · Live updates, configurable intervals, outage recovery, shared alerts, backup and restore, calibration profiles, and named enclosure experiments. The monitoring service runs on a private LAN. The single-file firmware builder works offline.
 
 **Firmware** builds a downloadable file for one SHT41 or SHT45 per board. Choose an ESP8266 D1 mini, ESP32 DevKit V1, ESP32-C2/C3/C5/C6/C61, Raspberry Pi Pico or Pico 2. The W variants report over Wi-Fi. Standard Picos require the included USB bridge. All 12 controller profiles compiled and passed browser download checks with both models. Physical board validation is pending.
 
@@ -16,21 +18,21 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 
 ## Preview before installing
 
-Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use + Tab for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.6-Firmware.html`. Live monitoring, shared alerts, named experiments, profiles, backups and archiving require the running logger.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use + Tab for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.6.1-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
 
 ## Upgrade an existing installation first
 
 1. Identify the container and its folder. Typical names are `the-desert-tabby` and `/mnt/user/appdata/TheDesertTabby`. Older installations may use `turtlelog` and `/mnt/user/appdata/TurtleLog`.
 2. Stop the container with `docker stop the-desert-tabby` using your actual name. Make a separate private copy of the **whole stopped directory**, including `sensor.env`, `data/` with any sidecar files and your previous software. Retain custom Arduino settings separately. Check your backup before proceeding.
-3. Allow extra free space for migration and the SQLite write-ahead log. Test a copy first if the database is large. Copy `server.py`, `storage.py`, `lab.py`, `backup.py`, `index.html`, `install.sh` and all of `firmware/` into the original directory. Keep the old sensor key and data. The installer adds a separate operator key. The new dashboard, server modules and templates belong together.
+3. Allow extra free space for migration and the SQLite write-ahead log. Test a copy first if the database is large. Copy `server.py`, `fieldcheck.py`, `storage.py`, `lab.py`, `backup.py`, `index.html`, `install.sh` and all of `firmware/` into the original directory. Keep the old sensor key and data. The installer adds a separate operator key. The new dashboard, server modules and templates belong together.
 4. After confirming that the stopped container's recordings live on the host, remove only that stopped container and recreate it. Adjust the folder and name as needed.
 
        cd /mnt/user/appdata/TheDesertTabby
        docker rm the-desert-tabby
        bash install.sh
 
-5. Check `/health` for version 2.6. Hard-refresh the dashboard, confirm assignments, compare counts on a fixed historic CSV window and verify fresh reports. First startup converts the sample table and creates summaries. Let it finish. Check `docker logs --tail 30 the-desert-tabby` if startup takes longer than the installer waits.
-6. Older boards keep reporting. Update the USB bridge before reflashing a USB Pico. Flash one test board at a time for new timing and replay. Replace any old offline builder too. Reassigning a node never requires reflashing.
+5. Check `/health` for version 2.6.1. Hard-refresh the dashboard, confirm assignments, compare counts on a fixed historic CSV window and verify fresh reports. First startup converts the sample table and creates summaries. Let it finish. Check `docker logs --tail 30 the-desert-tabby` if startup takes longer than the installer waits.
+6. Older boards keep reporting. For a USB Pico replace pico_bridge.py on its host after stopping the old process. Reuse the port, endpoint and user account so queued data remains available. Update the USB bridge before reflashing a USB Pico. Flash one test board at a time for new timing and replay. Replace any old offline builder too. Reassigning a node never requires reflashing.
 
 **Rollback** requires the matching old software and pre-upgrade data. Stop collection, preserve the entire new installation separately and restore the old stopped copy. Do not run 2.2 against a migrated file. New data collected after your backup stays only in the newer copy.
 
@@ -91,6 +93,16 @@ Copy `TurtleNode/settings.h.example` to `TurtleNode/settings.h` before opening t
 3. Check the board ID, IP, signal and SHT4x serial. A wiring fault still permits detection of the controller. LAN results are unauthenticated hints. Confirm the printed board ID in Serial Monitor. Assigning a result reserves the nodeName for incoming readings. It does not write Wi-Fi credentials, the server address or the sensor key onto hardware. A LAN-only result may be configured for another server.
 4. A duplicate ID warning refers to two different board chips reporting the same nodeName. Give one a unique name and wait 45 seconds. Same-name reports from two current v2 chips are rejected with HTTP 409 while both remain active. If the board is missing, check guest Wi-Fi isolation, separate VLANs, host firewall and firmware. Search only reaches the local broadcast segment. Unraid with several interfaces may send broadcasts over the default route only. A configured device can still report via HTTP.
 5. Firmware responds to same-subnet discovery queries with node name, board ID, sensor serial, health and signal. It never includes the password or key in UDP. Use only on a trusted LAN. The new installer uses Docker host networking for broadcasts. The UI listens on TCP 8787 on the host interfaces. Keep it off the public internet. To use bridge mode instead, replace --network host in install.sh with -p 8787:8787. Recent HTTP check-ins work this way but direct LAN discovery may not.
+
+## Check the sensors before your first enclosure test
+
+1. Open the live project and select **Sensor check → New check**. Select the sensors to include. Pick **15 minutes** for a quick test or **24 hours** for an endurance check. One-hour and six-hour tests are available too.
+2. Match each interval to the board. Recent 2.6 devices supply the last reported interval. Confirm it manually for legacy devices or reserved names, which default to two seconds in this form. The collector never changes board settings.
+3. Press **Start check** with ADMIN_KEY. You can close the browser and return later. Each project supports one check at a time. The checked nodes stay assigned for the duration. **Stop early** saves the partial result and keeps logging.
+4. Reopen **Sensor check**, or press **Refresh** for a new snapshot. Look for gaps, restarts and probe changes. Use **↓ CSV** to save the displayed summary. Select an earlier check from the most recent 50. Reopen the report after any backlog drains, since recovered samples can fill gaps.
+5. Start with a short test of the D1 mini and SHT41. At two seconds the target is 450 readings per sensor in 15 minutes and 43,200 per day. A clean result confirms continuity only. Compare probes in the same stable air separately to check accuracy and heat bias.
+
+The report compares elapsed time and expected cadence with actual sample counts. Known faults count as received frames, never valid humidity readings. A gap includes the time before the first valid reading and after the last one. Missing sequence numbers are detectable only between numbered frames from the same board and boot session. A missing first or last frame can escape that count. Restarts are session changes observed for the same board. Delayed readings use estimated replay age, which excludes unmeasured network latency.
 
 ## Shared alerts, calibration and diagnostics
 

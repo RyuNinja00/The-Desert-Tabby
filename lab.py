@@ -2,6 +2,7 @@
 from contextlib import closing
 from pathlib import Path
 import csv, io, json, shutil, sqlite3, tempfile, zipfile
+import fieldcheck
 from storage import check,numeric,owner,enabled
 
 class Conflict(Exception):
@@ -45,7 +46,15 @@ def control(db,d,now):
         if owner(db,n,now)!=p or not enabled(db,n,p): raise Conflict()
     def event(note):
         db.execute('insert into events(ts,note,project) values(?,?,?)',(now,note,p))
-    if op=='ack':
+    if op=='checkStart':
+        if p in fieldcheck.active(db,now): raise Conflict()
+        cid=fieldcheck.start(db,p,d['sensors'],d['duration'],now)
+        return dict(saved=True,cid=cid)
+    elif op=='checkStop':
+        if not db.execute('''update checks set stopped=? where cid=? and project=? and
+                             stopped is null and started<=? and deadline>?''',(now,d['cid'],p,now,now)).rowcount:
+            raise Conflict()
+    elif op=='ack':
         check(db.execute('update alerts set ack=? where aid=? and project=?',(now,d['aid'],p)).rowcount)
     elif op=='rule':
         rh=d['rh']
@@ -61,6 +70,8 @@ def control(db,d,now):
             check(p!=1)
             n=str(p)
         if d['hide']:
+            for pr,data in fieldcheck.active(db,now).items():
+                if (kind=='project' and pr==p) or (kind=='sensor' and n in data['sensors']): raise Conflict()
             for pr,details in db.execute('select project,details from runs where ended is null'):
                 run=json.loads(details)
                 if (kind=='project' and pr==p) or (kind=='sensor' and n in (run['inside'],run['room'])): raise Conflict()

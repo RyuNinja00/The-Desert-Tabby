@@ -1,4 +1,4 @@
-# The Desert Tabby 2.6 · engineering and operations handoff
+# The Desert Tabby 2.6.1 · engineering and operations handoff
 
 ## Start here
 
@@ -25,6 +25,20 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 
 **Compatibility matters.** The `TURTLELOG/2` discovery prefix, `TurtleNode` sketch folder, earlier browser storage keys and original installation paths are intentional. Renaming them without a migration would disconnect older devices, break the sketch layout or reset browser preferences. To upgrade an older container follow the README. No reflash is required for continued logging.
 
+## 2.6.1 continuity checks and USB recovery
+
+The server, dashboard, installer and USB bridge changed. The compiled templates remain at 2.6. Mount fieldcheck.py alongside the existing modules. The additive checks table and fault index are created at startup. The 2.6 schema and backup reader remain compatible.
+
+**Sensor check** is independent of experiments. The collector records the project, selected node intervals, start and deadline. A stop request records the actual end. Expiration follows collector time, including time when the server was down. Active checks protect selected sensors against reassignment and archiving, with no background sampling changes. An open check survives restart. Summary calculations run only when requested.
+
+- POST /control accepts `checkStart` with project, duration (900, 3600, 21600 or 86400 seconds) and a sensors object mapping up to 32 names to expected periods (1, 2, 5 or 10 seconds). The reply includes cid. Use `checkStop` with project and cid to stop early.
+- GET /checks?project=1 returns the latest report and 50 recent check headers. Add &cid= for a particular ID. The client exports that exact snapshot. Raw data stays in SQLite and the regular window export.
+- The window includes the start and excludes the end. Nominal counts round elapsed seconds divided by target interval. Gaps use valid measurements and both edges. Missing sequences use the span within each board and boot minus distinct readings and faults. New boot IDs on one board indicate observed restarts. Legacy frames without identities cannot establish continuity. Multiple independent sequence-1 frames alone are ambiguous because the older USB bridge synthesizes identities.
+- Review flags include no readings, faults, missing sequences, restarts, multiple chip IDs, probe changes, gaps above 2.5 times the expected period, incomplete metadata and deviations over 1% with one frame of tolerance. These are diagnostic thresholds. They do not guarantee uninterrupted capture or calibration. Delay counts require estimated age at least one period. Replays may revise a completed report. Never treat the interval as a sensor response measurement.
+- The bridge prioritizes frames younger than 12 seconds, batching up to six older entries with matching node, board, boot and sensor type. It alternates with oldest-first service, retains data after transport failures and isolates rejected records. The forwarding URL and key stay under host control.
+
+**Verification** · An accelerated four-node day exercised the ingestion and summary code with 172,800 simulated inputs. A separate fixture introduced resets, faults, missing sequences, changed serials, silence and delayed delivery. A Linux pseudo-terminal drove the actual bridge process through HTTP 503, restart and recovery of 16 frames including one fault. The browser check covers mobile display, reload, CSV, partial stop and older results. None of these tests used physical boards.
+
 ## Repository map
 
 | Path | Responsibility |
@@ -44,6 +58,9 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 | [test.py](test.py) | Isolated HTTP, SQLite, simulated discovery and optional Chromium tests. |
 | [test_migration.py](test_migration.py) | Builds a temporary 1.1 database, upgrades it and checks ownership and history again after a module reload. |
 | [.gitignore](.gitignore) | Excludes private settings, recordings, database sidecars, keys, bytecode and firmware build products. |
+| [fieldcheck.py](fieldcheck.py) | Per-project check windows, continuity assessment and check history. |
+| [test_fieldcheck.py](test_fieldcheck.py) | Clock-controlled tests and optional accelerated day and UI. |
+| [test_usb.py](test_usb.py) | Linux pseudo-terminal and HTTP recovery test. |
 | [storage.py](storage.py) | Transactional conversion, sample validation, deduplication, summaries and offline detection. |
 | [lab.py](lab.py) | Operator actions, alert history, profiles, experiments, database backup and window ZIP. |
 | [TurtleNode/telemetry.h](TurtleNode/telemetry.h) | Shared C/C++ packet encoder, interval selection and bounded retransmission queue. |
@@ -58,7 +75,7 @@ Keep telemetry.h and settings.h.example in a clean checkout. Exclude personalize
 1. For example, the ESP8266 uses GPIO4 (D2) for SDA and GPIO5 (D1) for SCL. Its SHT41 or SHT45 is powered at 3.3 V and addressed at `0x44`. The board reads the serial with `0x89` and a high-precision measurement with `0xFD`. Each returned word has a CRC using polynomial `0x31` and initial value `0xFF`.
 2. The firmware requests the probe serial and a high-repeatability measurement, checking both word CRCs. Reading the serial each cycle preserves immediate swap detection. The profile's interval byte at offset 426 accepts 1, 2, 5 or 10 seconds. Unknown values use 2. An older flashed image retains its previous cadence.
 3. Wi-Fi sends a fresh reading plus at most six queued frames. After a successful response the board discards the sent backlog. Failure enqueues the fresh frame, evicting the oldest if all 120 slots are full. This is RAM only. A single failed response can be retried without duplicating an accepted sample. Retransmission relies on the 2.6 server contract.
-4. The standard Pico and Pico 2 use USB. The bridge reads while a second thread forwards queued frames oldest first. The SQLite spool survives process restarts. Queue identity includes port and destination. Signal zero denotes USB.
+4. The standard Pico and Pico 2 use USB. The bridge reads while a second thread alternates fresh and oldest-first delivery. The SQLite spool survives process restarts. Queue identity includes port and destination. Signal zero denotes USB.
 5. The server validates and commits before publishing a state snapshot. A bounded 128-message buffer lets readers catch up. Slow or newly connected clients get a new snapshot. A six-second heartbeat carries the server clock. A stalled connection is replaced after roughly 14 seconds. Fallback polling is once per second when reachable. On reconnect the chart reloads its window.
 6. The UI updates current cards and appends chart points or updates weighted bins. During a pause only cards follow the feed. History is reconciled periodically, after delayed batches and on visibility changes. Live edge bins can briefly be approximate. Use a fixed-window CSV for final counts.
 
@@ -100,10 +117,14 @@ For full browser checks in a disposable development environment with Playwright 
 ```bash
 python3 -m playwright install chromium
 BROWSER_TEST=1 python3 test_26.py
+BROWSER_TEST=1 python3 test_fieldcheck.py
+FULL_DAY=1 python3 test_fieldcheck.py
+# Linux only, with pyserial installed
+python3 test_usb.py
 python3 test_sensor.py
 python3 test_firmware.py
 python3 make_offline.py
-TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.6-Firmware.html" python3 test_firmware.py
+TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.6.1-Firmware.html" python3 test_firmware.py
 BROWSER_TEST=1 python3 test.py
 ```
 

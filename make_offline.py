@@ -21,4 +21,4 @@ def build():
 
 if __name__=='__main__':
     from pathlib import Path
-    Path('The-Desert-Tabby-2.6-Firmware.html').write_text(build(),encoding='utf-8')
+    Path('The-Desert-Tabby-2.6.1-Firmware.html').write_text(build(),encoding='utf-8')

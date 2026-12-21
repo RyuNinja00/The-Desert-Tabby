@@ -15,6 +15,11 @@ def migrate(db):
     create index if not exists trace on samples(project,id,ts,sid);
     create unique index if not exists identity on samples(board,boot,seq) where boot is not null;
     create table if not exists faults(board text,boot text,seq integer,ts real,id text,project integer,unique(board,boot,seq));
+    create index if not exists fault_trace on faults(project,id,ts);
+    create table if not exists checks(cid integer primary key, project integer not null, started real not null,
+      deadline real not null, stopped real, spec text not null);
+    create index if not exists check_history on checks(project,cid);
+    create index if not exists check_deadline on checks(deadline) where stopped is null;
     create table if not exists assignments(sensor text,ts real,project integer,primary key(sensor,ts));
     create table if not exists diagnostics(board text primary key,details text);
     create table if not exists rules(sensor text primary key,limit_rh real,timeout integer);
@@ -123,6 +128,7 @@ def receive(db,d,ip,stamp):
     model=d.get('sensor','SHT4x')
     check(model in ('SHT41','SHT45','SHT4x'))
     sn=d.get('serial')
+    check(type(ok) is bool)
     if board is not None or not ok or boot is not None:
         check(re.fullmatch('[A-F0-9]{8}',board) and re.fullmatch('[A-F0-9]{8}',sn))
     else:
@@ -169,7 +175,7 @@ def receive(db,d,ip,stamp):
             numeric(h,0,100)
             db.execute("""insert into samples(id,ts,t,h,ah,signal,project,board,serial,model,boot,seq,received)
                        values(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                       (n,ts,t,h,absolute(t,h),r if not ms else None,p,board,serial,model,boot,number,stamp))
+                       (n,ts,t,h,absolute(t,h),r if not ms or r==0 else None,p,board,serial,model,boot,number,stamp))
         else:
             db.execute('insert into faults values(?,?,?,?,?,?)',(board,boot,number,ts,n,p))
         if fresh and board:
@@ -178,7 +184,7 @@ def receive(db,d,ip,stamp):
             db.execute('insert or replace into diagnostics values(?,?)',(board,json.dumps(diag)))
         if not enabled(db,n,p): continue
         high=valid and rule[0] is not None and h>rule[0]
-        if fresh and age<=rule[1]*1000:
+        if fresh and age<=rule[1]*1000 and p==owner(db,n,stamp):
             for kind in ('Offline','Duplicate name'):
                 episode(db,p,n,kind,stamp,False)
             episode(db,p,n,'Probe fault',stamp,not valid)

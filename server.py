@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 from pathlib import Path
 import socket, threading, shutil, collections
-import storage, lab
+import storage, lab, fieldcheck
 import json, math, os, re, secrets, sqlite3, time
 
 KEY = os.environ['SENSOR_KEY'].encode()
@@ -70,6 +70,8 @@ def change(db, data):
         return 400
     if action!='create' and ('project',str(project)) in state['archived']: return 409
     if sensors:
+        for pr,trial in fieldcheck.active(db,now()).items():
+            if pr!=project and set(sensors).intersection(trial['sensors']): return 409
         for pr,raw in db.execute('select project,details from runs where ended is null'):
             run=json.loads(raw)
             if pr!=project and {run['inside'],run['room']}.intersection(sensors): return 409
@@ -172,7 +174,7 @@ def snapshot(db):
         keep.add(name)
     keys={n:db.execute('select project,sid from samples where id=? order by ts desc,sid desc limit 1',
                        (n,)).fetchone() for n in current}
-    return dict(now=stamp,nodes=current,boards=visible,**config(db),
+    return dict(now=stamp,checks=fieldcheck.active(db,stamp),nodes=current,boards=visible,**config(db),
         recorded={k:v[0] for k,v in keys.items()},sampleIds={k:v[1] for k,v in keys.items()},**lab.brief(db))
 
 
@@ -305,7 +307,7 @@ class API(BaseHTTPRequestHandler):
                     else:
                         status=storage.receive(db,data,self.client_address[0],stamp)
                 if status==200 or self.path=='/sample':
-                    publish(db,'replay' if data.get('history') or data.get('age_ms') else self.path[1:])
+                    publish(db,'replay' if self.path=='/sample' and (data.get('history') or data.get('age_ms',0)>=1000) else self.path[1:])
             if status!=200: return self.send_error(status)
             self.reply(json.dumps(answer).encode())
         except (sqlite3.IntegrityError,lab.Conflict):
@@ -331,10 +333,10 @@ class API(BaseHTTPRequestHandler):
                 with closing(sqlite3.connect(DB)) as db:
                     db.execute('select version from revision').fetchone()
                     free=shutil.disk_usage(Path(DB).parent).free
-                    return self.reply(json.dumps(dict(version='2.6',free=free,bytes=Path(DB).stat().st_size,
+                    return self.reply(json.dumps(dict(version='2.6.1',free=free,bytes=Path(DB).stat().st_size,
                         separateKeys=ADMIN!=KEY)).encode())
             except (sqlite3.Error,OSError): return self.send_error(503)
-        if url.path not in ('/live','/data','/log.csv','/lab','/bundle.zip'):
+        if url.path not in ('/live','/data','/log.csv','/lab','/bundle.zip','/checks'):
             return self.send_error(404)
         query = parse_qs(url.query)
         span = query.get('seconds', ['3600'])[0]
@@ -345,6 +347,8 @@ class API(BaseHTTPRequestHandler):
             project = int(query.get('project',[1])[0])
             if not 1<=project<2**63:
                 raise ValueError()
+            cid=int(query.get('cid',[0])[0])
+            if not 0<=cid<2**63: raise ValueError()
             end = float(query.get('end', [stamp])[0])
             if not 0 < end <= stamp:
                 raise ValueError()
@@ -357,6 +361,10 @@ class API(BaseHTTPRequestHandler):
                 db.execute('begin')
                 if url.path == '/live':
                     return self.reply(json.dumps(snapshot(db)).encode())
+                if url.path=='/checks':
+                    result=fieldcheck.report(db,project,cid,stamp)
+                    if result is None: return self.send_error(404)
+                    return self.reply(json.dumps(result).encode())
                 if url.path=='/lab':
                     return self.reply(json.dumps(lab.report(db,project,stamp,'alerts' in query)).encode())
                 if url.path=='/bundle.zip':

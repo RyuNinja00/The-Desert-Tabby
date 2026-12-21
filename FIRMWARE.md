@@ -26,7 +26,7 @@ Power down before wiring. Connect a compatible breakout's supply to 3V3, ground 
 ## Build a file in your browser
 
 1. Start the [logger](README.md) first. For a new project, reserve the name in **+ Tab** or **Sensors → Add sensor** before the first report. Unreserved boards start in project 1. Reuse an existing name only to continue that same probe's history.
-2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.6-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
+2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.6.1-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
 3. Pick your exact controller, sensor, interval and node name. The default is 2 seconds. The Sensors view can prefill the name via Build firmware. A name starts with a letter or digit and uses up to 32 ASCII letters, digits, underscores or hyphens.
 4. For wireless boards enter the 2.4 GHz SSID, password, the logger's reachable HTTP address such as `http://192.168.1.50:8787`, and the value after `SENSOR_KEY=` in `sensor.env`. Use your own address. Do not enter localhost. The firmware appends `/sample`. Use a password-protected personal network with an 8–63 character password up to 63 UTF-8 bytes. A USB Pico asks for the key in the bridge instead.
 5. Press **Build & download**. The browser combines compiled code for that target with a checked settings block and downloads a single file to this device. Use **Download again** if needed. Transfer it privately to the computer connected to the board. Leaving Firmware or pressing **Clear form** resets the fields and download link.
@@ -35,11 +35,11 @@ Power down before wiring. Connect a compatible breakout's supply to 3V3, ground 
 
 ## Timing and offline behavior
 
-Install the 2.6 collector first. High-repeatability SHT4x reads and CRC checks are used at every interval. The model is an operator label. The firmware checks the serial each cycle to identify probe swaps. A one-second setting increases network and storage use and should be compared with the ten-second baseline for thermal bias.
+Install the 2.6.1 collector first. The 2.6.1 dashboard and bridge use the same 2.6 firmware templates. No reflash is needed for a board already running 2.6. High-repeatability SHT4x reads and CRC checks are used at every interval. The model is an operator label. The firmware checks the serial each cycle to identify probe swaps. A one-second setting increases network and storage use and should be compared with the ten-second baseline for thermal bias.
 
 Wi-Fi firmware stores up to 120 unsuccessful reports in RAM. At two seconds that covers about four minutes of uninterrupted sampling. Each successful request carries a current frame and up to six queued frames. Power loss clears the queue. A full queue drops the oldest entry and increments the drop counter. Blocking connection attempts can extend the interval. Queue recovery cannot reconstruct measurements that never occurred.
 
-For USB, update the bridge first. It stores up to 3,600 received frames per port and endpoint in a private SQLite queue under `~/.desert-tabby/`. It drains oldest first across network failures or bridge restarts. A stopped bridge, unplugged USB cable, changed endpoint or changed port can leave gaps. Frames older than seven days expire. A large queue can delay display of current USB readings. Sensor credentials stay outside the queue.
+For USB, update the bridge first. It stores up to 3,600 received frames per port and endpoint in a private SQLite queue under `~/.desert-tabby/`. When reconnecting it prioritizes the latest frame if less than 12 seconds old and attaches up to six compatible older frames from the same boot. It alternates this with oldest-first delivery to drain previous sessions. A stopped bridge, unplugged USB cable, changed endpoint or changed port can leave gaps. Frames older than seven days expire. A large queue can delay display of current USB readings. Sensor credentials stay outside the queue.
 
 ## Flash one ESP board
 
@@ -105,7 +105,7 @@ The ESP8266 settings sector starts at `0xFF000`. ESP32 uses a dedicated 4 KiB da
 
 ## Verification scope
 
-All targets compiled. Chromium tests inspected both sensor selections on every target, profile fields, checksums and UF2 numbering. Host simulation exercised the Arduino sketch, including broken I²C frames. The USB forwarding and queue logic were exercised with synthetic frames and a local HTTP server. These tests cannot confirm real wiring, crystal selection, flash mode, RF performance, USB behavior or sensor accuracy. Bench-test each physical variant before relying on its data.
+All targets compiled. Chromium tests inspected both sensor selections on every target, profile fields, checksums and UF2 numbering. Host simulation exercised the Arduino sketch, including broken I²C frames. A Linux pseudo-terminal test exercised the USB bridge across an HTTP outage and process restart using synthetic serial frames and a local HTTP server. These tests cannot confirm real wiring, crystal selection, flash mode, RF performance, USB behavior or sensor accuracy. Bench-test each physical variant before relying on its data.
 
 ## Hardware references
 

@@ -117,7 +117,7 @@ header button:hover,header button[aria-pressed=true]{color:white;background:#fff
 #analysis table{table-layout:auto;min-width:365px}
 #analysis td:first-child{max-width:180px}
 #analysis th{width:auto}
-.short article small,.short article .dew{display:none}
+.short article .dew{display:none}
 .short article{padding:12px}.short .value{margin:0}
 #message{color:#6b301a;background:#fae1bc;border-radius:10px;padding:10px 14px;margin:14px 0;overflow-wrap:anywhere}
 #reportHead{display:none}
@@ -276,6 +276,14 @@ select{line-height:normal;padding-block:5px}
 @media(max-width:1000px){header .wrap{flex-wrap:wrap;gap:8px}#tabbar{order:3;flex-basis:100%;padding-left:0;border:0}}
 @media(max-width:780px){.fwLayout{grid-template-columns:minmax(0,1fr);gap:0}#firmwareTab{padding:6px 10px;font-size:13px}}
 @media(max-width:530px){.fwPair{grid-template-columns:1fr;gap:0}#builder input,#builder select{font-size:16px}#builder h2{font-size:21px}#firmwareTab svg{display:none}#firmwareTab{padding:6px 9px}#newTab{padding:6px 8px}}
+.runstrip{background:#fae7c8;border:1px solid #e6c79e;border-radius:12px;padding:12px 16px;margin-bottom:14px;overflow-wrap:anywhere}
+.runstrip button{font-size:13px;min-height:32px;padding:5px 9px}
+@media print{.runstrip{display:none}}
+.controls{margin:10px 0}.controls button,.controls a{font-size:13px;padding:6px 9px;min-height:32px}
+#fields .device p{margin:3px 0}#workForm .device small{display:block}
+#fields .group{margin:10px 0}
+#reportBody{display:none}
+@media print{.controls,.serverOnly{display:none!important}body.runPrint main{display:none!important}body.runPrint #reportBody{display:block}#reportBody section{break-inside:avoid;border-top:2px solid var(--accent);padding:12px 0}#reportBody p{padding:4px 0;overflow-wrap:anywhere}}
 </style>
 
 <header><div class="wrap row">
@@ -297,16 +305,16 @@ select{line-height:normal;padding-block:5px}
 <div id="dashboard">
 <div id="reportBrand" hidden><div class="badge"><img alt=""></div>The Desert Tabby</div><div id="reportHead"></div>
 <div class="row title"><div><h2 id="projectTitle">Sensor overview</h2><div id="connection">Connecting…</div></div>
-<div class="group"><button id="targets">RH limits</button><button id="add" class="primary">＋ Log event</button></div></div>
-<div id="cards"></div>
+<div class="group"><button class="serverOnly" disabled id="lab">Experiments</button><button class="serverOnly" disabled id="alerts">Alerts</button><button id="targets">Local RH limits</button><button id="add" disabled class="primary">＋ Log event</button></div></div>
+<div hidden class="runstrip" id="activeRun"></div><div id="cards"></div>
 <div id="empty" class="panel" hidden><h3>No sensors assigned yet</h3><p id="defaultInfo"></p>
 <div class="group" style="margin-top:14px"><button id="reserve">Add sensor</button><button id="choose">Choose existing</button><a id="explore" href="?demo=1">Explore demo</a></div></div>
 <section class="panel">
 <div class="row"><h2>Sensor history</h2><nav>
 <select aria-label="Metric" id="metric"><option value="2">Relative humidity (%)</option><option value="1">Temperature (°C)</option><option value="3">Absolute humidity (g/m³)</option></select>
 <select id="range" aria-label="Time window"><option value="900">15 min</option><option value="3600">1 hour</option><option selected value="21600">6 hours</option><option value="43200">12 hours</option><option value="86400">24 hours</option><option value="604800">7 days</option><option value="2592000">30 days</option></select>
-<a id="csv" title="Export raw readings from all project sensors in this time window" download="The-Desert-Tabby.csv" aria-disabled="true">↓ CSV</a></nav></div>
-<div id="legend"></div>
+<a id="csv" title="Export raw readings from all project sensors in this time window" download="The-Desert-Tabby.csv" aria-disabled="true">↓ Raw CSV</a></nav></div>
+<div class="group controls"><small>Exports include all project sensors, even hidden ones, and both endpoints.</small><a id="bundle" hidden download="Tabby-window.zip">↓ Data + events</a></div><div id="legend"></div>
 <div id="fail" role="alert"></div>
 <canvas aria-label="History plot. Use left and right arrows to inspect readings." tabindex="0"></canvas>
 <div id="tip" aria-live="polite" class="muted"></div>
@@ -317,7 +325,7 @@ select{line-height:normal;padding-block:5px}
 <table><thead><tr><th>Sensor</th><th>Min</th><th>Mean</th><th>Max</th><th>Change</th><th>Samples</th></tr></thead><tbody></tbody></table>
 </section>
 <section id="analysis" class="panel">
-<div class="row"><h2>Experiment tools</h2><button id="printReport">Print / Save PDF</button></div>
+<div class="row"><h2>Experiment tools</h2><button disabled id="printReport">Print / Save PDF</button></div>
 <details><summary>Moisture trend</summary>
 <p class="muted">Absolute humidity from first to last reading in the selected window. Rate requires 10 minutes of elapsed time. Temperature, gaps and desiccant can affect this trend. It cannot isolate air leakage.</p>
 <div class="scroll"><table><thead><tr><th>Sensor</th><th>Start g/m³</th><th>End g/m³</th><th>g/m³ per hour</th></tr></thead><tbody id="rates"></tbody></table></div></details>
@@ -346,6 +354,7 @@ select{line-height:normal;padding-block:5px}
 <p class="muted">Match the exact chip printed on your board. ESP profiles use 4 MB flash unless indicated. For C2, verify the crystal frequency. Both sensors use I²C address 0x44.</p>
 <label id="localImage" hidden>Choose <span id="templateName"></span> from the firmware folder<input type="file" id="templateFile" accept=".json"><small>The local dashboard needs access to the matching board file. Use only files from a trusted installation.</small></label>
 <h3><b>2</b> Configure this node</h3>
+<label>Sample interval<select id="fwInterval"><option value="2">2 seconds · normal</option><option value="1">1 second · fast</option><option value="5">5 seconds</option><option value="10">10 seconds · economy</option></select></label>
 <label>Unique node name<input required maxlength="32" id="fwName" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" placeholder="UpperTray" spellcheck="false"></label>
 <p class="muted" id="fwOwner"></p>
 <div id="wifiFields">
@@ -358,7 +367,7 @@ select{line-height:normal;padding-block:5px}
 <p class="muted">Use the server’s LAN address. The downloaded firmware contains your Wi-Fi password and sensor key. Keep it private and delete it after flashing.</p>
 </div>
 <div id="usbFields" hidden><p>A standard Pico has no Wi-Fi. Keep it connected over USB to a computer running the included Python bridge.</p>
-<a id="bridgeDownload" href="data:text/plain;base64,IiIiRm9yd2FyZCBvbmUgbm9uLXdpcmVsZXNzIFBpY28gdmlhIFVTQi4gUnVuIG9uZSBjb3B5IGZvciBlYWNoIHNlcmlhbCBwb3J0LiIiIgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdldHBhc3MKaW1wb3J0IGpzb24KaW1wb3J0IG9zCmltcG9ydCByZQppbXBvcnQgdGltZQppbXBvcnQgdXJsbGliLmVycm9yCmltcG9ydCB1cmxsaWIucmVxdWVzdAoKZGVmIGZvcndhcmQobGluZSwgZW5kcG9pbnQsIGtleSk6CiAgICBzYW1wbGUgPSBqc29uLmxvYWRzKGxpbmUpCiAgICBpZiBub3QgaXNpbnN0YW5jZShzYW1wbGUsIGRpY3QpIG9yIG5vdCByZS5mdWxsbWF0Y2gocidbQS1aYS16MC05XVtBLVphLXowLTlfLV17MCwzMX0nLCBzdHIoc2FtcGxlLmdldCgnaWQnLCcnKSkpOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoJ1VuZXhwZWN0ZWQgbm9kZSBuYW1lJykKICAgICMgRG8gbm90IGFsbG93IGEgc2VyaWFsIGRldmljZSB0byBjaG9vc2UgdGhlIFVSTCwga2V5IG9yIHJlcXVlc3QgdHlwZS4KICAgIHBheWxvYWQgPSB7azpzYW1wbGVba10gZm9yIGsgaW4gKCdpZCcsJ2JvYXJkJywnc2VyaWFsJywnc2Vuc29yJywnb2snKX0KICAgIHBheWxvYWRbJ3NpZ25hbCddID0gMAogICAgaWYgcGF5bG9hZFsnb2snXToKICAgICAgICBwYXlsb2FkLnVwZGF0ZSh0PXNhbXBsZVsndCddLCBoPXNhbXBsZVsnaCddKQogICAgcmVxID0gdXJsbGliLnJlcXVlc3QuUmVxdWVzdChlbmRwb2ludCxqc29uLmR1bXBzKHBheWxvYWQsYWxsb3dfbmFuPUZhbHNlKS5lbmNvZGUoKSwKICAgICAgICB7J0NvbnRlbnQtVHlwZSc6J2FwcGxpY2F0aW9uL2pzb24nLCdYLUtleSc6a2V5fSkKICAgIGNsYXNzIE5vUmVkaXJlY3QodXJsbGliLnJlcXVlc3QuSFRUUFJlZGlyZWN0SGFuZGxlcik6CiAgICAgICAgZGVmIHJlZGlyZWN0X3JlcXVlc3Qoc2VsZiwqYXJncyk6CiAgICAgICAgICAgIHJldHVybiBOb25lCiAgICB3aXRoIHVybGxpYi5yZXF1ZXN0LmJ1aWxkX29wZW5lcih1cmxsaWIucmVxdWVzdC5Qcm94eUhhbmRsZXIoe30pLE5vUmVkaXJlY3QpLm9wZW4ocmVxLHRpbWVvdXQ9NSkgYXMgcmVwbHk6CiAgICAgICAgcHJpbnQocGF5bG9hZFsnaWQnXSxyZXBseS5zdGF0dXMsJ3JlYWRpbmcnIGlmIHBheWxvYWRbJ29rJ10gZWxzZSAnY2hlY2sgd2lyaW5nJyxmbHVzaD1UcnVlKQoKZGVmIG1haW4oKToKICAgIGltcG9ydCBzZXJpYWwKICAgIHBhcnNlcj1hcmdwYXJzZS5Bcmd1bWVudFBhcnNlcihkZXNjcmlwdGlvbj1fX2RvY19fKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgncG9ydCcsaGVscD0nQ09NNSBvciAvZGV2L3R0eUFDTTAnKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgnc2VydmVyJyxoZWxwPSdFeGFtcGxlIGh0dHA6Ly8xOTIuMTY4LjEuNTA6ODc4NycpCiAgICBhcmdzPXBhcnNlci5wYXJzZV9hcmdzKCkKICAgIGlmIG5vdCByZS5mdWxsbWF0Y2gocidodHRwcz86Ly9bQS1aYS16MC05Li1dKyg6WzAtOV0rKT8vPycsYXJncy5zZXJ2ZXIpOgogICAgICAgIHBhcnNlci5lcnJvcignUHJvdmlkZSBvbmx5IHRoZSBzZXJ2ZXIgYmFzZSBVUkwsIGluY2x1ZGluZyBodHRwOi8vIG9yIGh0dHBzOi8vJykKICAgIGtleT1vcy5lbnZpcm9uLmdldCgnU0VOU09SX0tFWScpIG9yIGdldHBhc3MuZ2V0cGFzcygnRGVzZXJ0IFRhYmJ5IHNlbnNvciBrZXk6ICcpCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBzZXJpYWwuU2VyaWFsKGFyZ3MucG9ydCwxMTUyMDAsdGltZW91dD0yKSBhcyBwb3J0OgogICAgICAgICAgICAgICAgd2hpbGUgVHJ1ZToKICAgICAgICAgICAgICAgICAgICBsaW5lPXBvcnQucmVhZF91bnRpbChzaXplPTUxMikKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbGluZS5zdHJpcCgpOgogICAgICAgICAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgICAgICAgICAgZm9yd2FyZChsaW5lLGFyZ3Muc2VydmVyLnJzdHJpcCgnLycpKycvc2FtcGxlJyxrZXkpCiAgICAgICAgICAgICAgICAgICAgZXhjZXB0IChLZXlFcnJvcixWYWx1ZUVycm9yLFR5cGVFcnJvcik6CiAgICAgICAgICAgICAgICAgICAgICAgIHByaW50KCdJZ25vcmVkIGluY29tcGxldGUgc2VyaWFsIGZyYW1lJyxmbHVzaD1UcnVlKQogICAgICAgICAgICAgICAgICAgIGV4Y2VwdCAodXJsbGliLmVycm9yLlVSTEVycm9yLFRpbWVvdXRFcnJvcixPU0Vycm9yKSBhcyBleGM6CiAgICAgICAgICAgICAgICAgICAgICAgIHByaW50KCdVcGxvYWQgZmFpbGVkOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgZXhjZXB0IHNlcmlhbC5TZXJpYWxFeGNlcHRpb24gYXMgZXhjOgogICAgICAgICAgICBwcmludCgnV2FpdGluZyBmb3IgVVNCOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgICAgIHRpbWUuc2xlZXAoMykKCmlmIF9fbmFtZV9fPT0nX19tYWluX18nOgogICAgbWFpbigpCg==" download="pico_bridge.py">Download USB bridge</a></div>
+<a id="bridgeDownload" href="data:text/plain;base64,IiIiRm9yd2FyZCBvbmUgbm9uLXdpcmVsZXNzIFBpY28gdmlhIFVTQi4gUnVuIG9uZSBjb3B5IGZvciBlYWNoIHNlcmlhbCBwb3J0LiIiIgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdldHBhc3MKaW1wb3J0IGpzb24KaW1wb3J0IG9zLCBzcWxpdGUzLCB0aHJlYWRpbmcsIGhhc2hsaWIsIHNlY3JldHMKZnJvbSBwYXRobGliIGltcG9ydCBQYXRoCmltcG9ydCByZQppbXBvcnQgdGltZQppbXBvcnQgdXJsbGliLmVycm9yCmltcG9ydCB1cmxsaWIucmVxdWVzdAoKZGVmIHBhcnNlKGxpbmUpOgogICAgc2FtcGxlID0ganNvbi5sb2FkcyhsaW5lKQogICAgaWYgbm90IGlzaW5zdGFuY2Uoc2FtcGxlLCBkaWN0KSBvciBub3QgcmUuZnVsbG1hdGNoKHInW0EtWmEtejAtOV1bQS1aYS16MC05Xy1dezAsMzF9Jywgc3RyKHNhbXBsZS5nZXQoJ2lkJywnJykpKToKICAgICAgICByYWlzZSBWYWx1ZUVycm9yKCdVbmV4cGVjdGVkIG5vZGUgbmFtZScpCiAgICAjIERvIG5vdCBhbGxvdyBhIHNlcmlhbCBkZXZpY2UgdG8gY2hvb3NlIHRoZSBVUkwsIGtleSBvciByZXF1ZXN0IHR5cGUuCiAgICBwYXlsb2FkID0ge2s6c2FtcGxlW2tdIGZvciBrIGluICgnaWQnLCdib2FyZCcsJ3NlcmlhbCcsJ3NlbnNvcicsJ29rJyl9CiAgICBwYXlsb2FkWydzaWduYWwnXSA9IDAKICAgIGlmIHBheWxvYWRbJ29rJ106CiAgICAgICAgcGF5bG9hZC51cGRhdGUodD1zYW1wbGVbJ3QnXSwgaD1zYW1wbGVbJ2gnXSkKICAgIGlmICdib290JyBpbiBzYW1wbGU6CiAgICAgICAgZm9yIGZpZWxkIGluICgnYm9vdCcsJ3NlcScsJ2Z3JywnaW50ZXJ2YWwnLCdxdWV1ZWQnLCdkcm9wcGVkJywndXAnKToKICAgICAgICAgICAgcGF5bG9hZFtmaWVsZF09c2FtcGxlW2ZpZWxkXQogICAgcmV0dXJuIHBheWxvYWQKCmRlZiBmb3J3YXJkKGxpbmUsZW5kcG9pbnQsa2V5KToKICAgIHVwbG9hZChwYXJzZShsaW5lKSxlbmRwb2ludCxrZXkpCgpkZWYgdXBsb2FkKHBheWxvYWQsZW5kcG9pbnQsa2V5KToKICAgIHJlcSA9IHVybGxpYi5yZXF1ZXN0LlJlcXVlc3QoZW5kcG9pbnQsanNvbi5kdW1wcyhwYXlsb2FkLGFsbG93X25hbj1GYWxzZSkuZW5jb2RlKCksCiAgICAgICAgeydDb250ZW50LVR5cGUnOidhcHBsaWNhdGlvbi9qc29uJywnWC1LZXknOmtleX0pCiAgICBjbGFzcyBOb1JlZGlyZWN0KHVybGxpYi5yZXF1ZXN0LkhUVFBSZWRpcmVjdEhhbmRsZXIpOgogICAgICAgIGRlZiByZWRpcmVjdF9yZXF1ZXN0KHNlbGYsKmFyZ3MpOgogICAgICAgICAgICByZXR1cm4gTm9uZQogICAgd2l0aCB1cmxsaWIucmVxdWVzdC5idWlsZF9vcGVuZXIodXJsbGliLnJlcXVlc3QuUHJveHlIYW5kbGVyKHt9KSxOb1JlZGlyZWN0KS5vcGVuKHJlcSx0aW1lb3V0PTUpIGFzIHJlcGx5OgogICAgICAgIHByaW50KHBheWxvYWRbJ2lkJ10scmVwbHkuc3RhdHVzLCdyZWFkaW5nJyBpZiBwYXlsb2FkWydvayddIGVsc2UgJ2NoZWNrIHdpcmluZycsZmx1c2g9VHJ1ZSkKCmRlZiBlbnF1ZXVlKGRiLGxpbmUpOgogICAgc2FtcGxlPXBhcnNlKGxpbmUpCiAgICBpZiAnYm9vdCcgbm90IGluIHNhbXBsZToKICAgICAgICBzYW1wbGUudXBkYXRlKGJvb3Q9c2VjcmV0cy50b2tlbl9oZXgoOCkudXBwZXIoKSxzZXE9MSxmdz0nMi4yJykKICAgIHdpdGggZGI6CiAgICAgICAgZGIuZXhlY3V0ZSgnaW5zZXJ0IGludG8gc3Bvb2wodHMsYm9keSkgdmFsdWVzKD8sPyknLCh0aW1lLnRpbWUoKSxqc29uLmR1bXBzKHNhbXBsZSxhbGxvd19uYW49RmFsc2UpKSkKICAgICAgICBkcm9wcGVkPWRiLmV4ZWN1dGUoJ2RlbGV0ZSBmcm9tIHNwb29sIHdoZXJlIGlkPD0oc2VsZWN0IG1heChpZCktMzYwMCBmcm9tIHNwb29sKScpLnJvd2NvdW50CiAgICBpZiBkcm9wcGVkOiBwcmludCgnUXVldWUgZnVsbC4gRHJvcHBlZCBvbGRlc3QgZnJhbWUuJyxmbHVzaD1UcnVlKQoKZGVmIGRlbGl2ZXIoZGIsZW5kcG9pbnQsa2V5KToKICAgIHJvdz1kYi5leGVjdXRlKCdzZWxlY3QgaWQsdHMsYm9keSBmcm9tIHNwb29sIG9yZGVyIGJ5IGlkIGxpbWl0IDEnKS5mZXRjaG9uZSgpCiAgICBpZiBub3Qgcm93OiByZXR1cm4gRmFsc2UKICAgIGluZGV4LGF0LHJhdz1yb3cKICAgIGl0ZW09anNvbi5sb2FkcyhyYXcpCiAgICBpdGVtWydhZ2VfbXMnXT1tYXgoMCxyb3VuZCgxMDAwKih0aW1lLnRpbWUoKS1hdCkpKQogICAgaXRlbVsncXVldWVkJ109ZGIuZXhlY3V0ZSgnc2VsZWN0IGNvdW50KCopLTEgZnJvbSBzcG9vbCcpLmZldGNob25lKClbMF0KICAgIGlmIGl0ZW1bJ2FnZV9tcyddPjYwNDgwMDAwMDoKICAgICAgICBwcmludCgnRXhwaXJlZCBVU0IgZnJhbWUgb2xkZXIgdGhhbiA3IGRheXMnLGZsdXNoPVRydWUpCiAgICBlbHNlOgogICAgICAgIHRyeTogdXBsb2FkKGl0ZW0sZW5kcG9pbnQsa2V5KQogICAgICAgIGV4Y2VwdCB1cmxsaWIuZXJyb3IuSFRUUEVycm9yIGFzIGV4YzoKICAgICAgICAgICAgaWYgZXhjLmNvZGUhPTQwMDogcmFpc2UKICAgICAgICAgICAgcHJpbnQoJ0ludmFsaWQgZnJhbWUgcmVqZWN0ZWQgYnkgY29sbGVjdG9yJyxmbHVzaD1UcnVlKQogICAgd2l0aCBkYjogZGIuZXhlY3V0ZSgnZGVsZXRlIGZyb20gc3Bvb2wgd2hlcmUgaWQ9PycsKGluZGV4LCkpCiAgICByZXR1cm4gVHJ1ZQoKZGVmIHJlbGF5KHBhdGgsZW5kcG9pbnQsa2V5LHJlYWR5KToKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgaWYgbm90IGRlbGl2ZXIoZGIsZW5kcG9pbnQsa2V5KToKICAgICAgICAgICAgICAgIHJlYWR5LndhaXQoMSkKICAgICAgICAgICAgICAgIHJlYWR5LmNsZWFyKCkKICAgICAgICBleGNlcHQgKE9TRXJyb3Isc3FsaXRlMy5FcnJvcikgYXMgZXhjOgogICAgICAgICAgICBwcmludCgnUmV0YWluaW5nIHF1ZXVlZCBVU0IgZnJhbWVzOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgICAgIHRpbWUuc2xlZXAoMikKCmRlZiBtYWluKCk6CiAgICBpbXBvcnQgc2VyaWFsCiAgICBwYXJzZXI9YXJncGFyc2UuQXJndW1lbnRQYXJzZXIoZGVzY3JpcHRpb249X19kb2NfXykKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoJ3BvcnQnLGhlbHA9J0NPTTUgb3IgL2Rldi90dHlBQ00wJykKICAgIHBhcnNlci5hZGRfYXJndW1lbnQoJ3NlcnZlcicsaGVscD0nRXhhbXBsZSBodHRwOi8vMTkyLjE2OC4xLjUwOjg3ODcnKQogICAgYXJncz1wYXJzZXIucGFyc2VfYXJncygpCiAgICBpZiBub3QgcmUuZnVsbG1hdGNoKHInaHR0cHM/Oi8vW0EtWmEtejAtOS4tXSsoOlswLTldKyk/Lz8nLGFyZ3Muc2VydmVyKToKICAgICAgICBwYXJzZXIuZXJyb3IoJ1Byb3ZpZGUgb25seSB0aGUgc2VydmVyIGJhc2UgVVJMLCBpbmNsdWRpbmcgaHR0cDovLyBvciBodHRwczovLycpCiAgICBrZXk9b3MuZW52aXJvbi5nZXQoJ1NFTlNPUl9LRVknKSBvciBnZXRwYXNzLmdldHBhc3MoJ0Rlc2VydCBUYWJieSBzZW5zb3Iga2V5OiAnKQogICAgZW5kcG9pbnQ9YXJncy5zZXJ2ZXIucnN0cmlwKCcvJykrJy9zYW1wbGUnCiAgICBmb2xkZXI9UGF0aC5ob21lKCkvJy5kZXNlcnQtdGFiYnknCiAgICBmb2xkZXIubWtkaXIobW9kZT0wbzcwMCxleGlzdF9vaz1UcnVlKQogICAgcGF0aD1mb2xkZXIvKGhhc2hsaWIuc2hhMjU2KChhcmdzLnBvcnQrJyAnK2VuZHBvaW50KS5lbmNvZGUoKSkuaGV4ZGlnZXN0KClbOjE2XSsnLmRiJykKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICBkYi5leGVjdXRlKCdwcmFnbWEgam91cm5hbF9tb2RlPXdhbCcpCiAgICBkYi5leGVjdXRlKCdjcmVhdGUgdGFibGUgaWYgbm90IGV4aXN0cyBzcG9vbChpZCBpbnRlZ2VyIHByaW1hcnkga2V5LHRzIHJlYWwsYm9keSB0ZXh0KScpCiAgICByZWFkeT10aHJlYWRpbmcuRXZlbnQoKQogICAgdGhyZWFkaW5nLlRocmVhZCh0YXJnZXQ9cmVsYXksYXJncz0ocGF0aCxlbmRwb2ludCxrZXkscmVhZHkpLGRhZW1vbj1UcnVlKS5zdGFydCgpCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBzZXJpYWwuU2VyaWFsKGFyZ3MucG9ydCwxMTUyMDAsdGltZW91dD0yKSBhcyBwb3J0OgogICAgICAgICAgICAgICAgd2hpbGUgVHJ1ZToKICAgICAgICAgICAgICAgICAgICBsaW5lPXBvcnQucmVhZF91bnRpbChzaXplPTUxMikKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbGluZS5zdHJpcCgpOgogICAgICAgICAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgICAgICAgICAgZW5xdWV1ZShkYixsaW5lKQogICAgICAgICAgICAgICAgICAgICAgICByZWFkeS5zZXQoKQogICAgICAgICAgICAgICAgICAgIGV4Y2VwdCAoS2V5RXJyb3IsVmFsdWVFcnJvcixUeXBlRXJyb3IpOgogICAgICAgICAgICAgICAgICAgICAgICBwcmludCgnSWdub3JlZCBpbmNvbXBsZXRlIHNlcmlhbCBmcmFtZScsZmx1c2g9VHJ1ZSkKICAgICAgICAgICAgICAgICAgICBleGNlcHQgKHVybGxpYi5lcnJvci5VUkxFcnJvcixUaW1lb3V0RXJyb3IsT1NFcnJvcikgYXMgZXhjOgogICAgICAgICAgICAgICAgICAgICAgICBwcmludCgnVXBsb2FkIGZhaWxlZDonLGV4YyxmbHVzaD1UcnVlKQogICAgICAgIGV4Y2VwdCBzZXJpYWwuU2VyaWFsRXhjZXB0aW9uIGFzIGV4YzoKICAgICAgICAgICAgcHJpbnQoJ1dhaXRpbmcgZm9yIFVTQjonLGV4YyxmbHVzaD1UcnVlKQogICAgICAgICAgICB0aW1lLnNsZWVwKDMpCgppZiBfX25hbWVfXz09J19fbWFpbl9fJzoKICAgIG1haW4oKQo=" download="pico_bridge.py">Download USB bridge</a></div>
 <div class="row fwActions"><button type="button" id="fwClear">Clear form</button><button id="fwBuild" class="primary" type="submit">Build &amp; download</button></div>
 <p id="fwStatus" role="status"></p><a id="fwAgain" hidden>Download again</a>
 </form>
@@ -372,8 +381,8 @@ select{line-height:normal;padding-block:5px}
 <p class="muted">Use a trusted copy of this page. Entered settings stay in this tab until you clear them or leave it. Use a trusted LAN or the offline builder.</p></section>
 </div></div>
 </section>
-<footer>Times shown in your local time zone. CSV uses UTC. Absolute humidity and dew point are estimates. <span id="local">RH limits apply only in this browser.</span></footer>
-</main>
+<footer>The Desert Tabby 2.6 · Times shown in your local time zone. CSV uses UTC. Absolute humidity and dew point are estimates. <span id="local">Local limits apply in this browser. Configure persistent alerts under Sensors.</span></footer>
+</main><div id="reportBody"></div>
 <dialog id="entry"><form>
 <h2 id="formtitle">Log event</h2>
 <div id="eventFields">
@@ -381,7 +390,7 @@ select{line-height:normal;padding-block:5px}
 <label>Event type<select id="kind"><option>Note</option><option>Sieves added</option><option>Sieves removed</option></select></label>
 <label id="massLabel" hidden>Net mass (g)<input type="number" min="0.01" max="99999" step="0.01" id="mass"></label>
 <label>Event note<input id="note" maxlength="140" placeholder="Added 170 g of 3A sieves" autocomplete="off"></label>
-<label id="keyLabel">Sensor key<input id="key" type="password" autocomplete="off" placeholder="From sensor.env"></label>
+<label id="keyLabel">Operator key (ADMIN_KEY)<input id="key" type="password" autocomplete="off" placeholder="From sensor.env"></label>
 <small id="auth">Kept in memory until you close or reload this page.</small>
 </div>
 <div id="limitFields"><p>Show an on-screen warning when a live reading exceeds this value. Leave blank to remove the limit. Saved in this browser only.</p>
@@ -392,7 +401,7 @@ select{line-height:normal;padding-block:5px}
 <dialog id="workflow"><form id="workForm">
 <div id="step"></div><h2 id="workTitle"></h2>
 <div id="fields"></div>
-<label id="workAuth" hidden>Sensor key<input id="workKey" type="password" autocomplete="off" placeholder="From sensor.env"></label>
+<label id="workAuth" hidden>Operator key (ADMIN_KEY)<input id="workKey" type="password" autocomplete="off" placeholder="From sensor.env"></label>
 <p id="issue" role="alert"></p>
 <div class="row buttons"><button id="abort" type="button">Cancel</button><div class="group"><button id="previous" type="button" hidden>Back</button><button id="submit" class="primary">Continue</button></div></div>
 </form></dialog>
@@ -460,6 +469,7 @@ function simulate(current){
  return {start,end,nodes,step,events}
 }
 function ageLabel(s){
+ s=Math.max(0,Math.floor(s))
  return s<60?s+' s':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':Math.floor(s/86400)+' d'
 }
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -472,8 +482,9 @@ function remember(key,value){
 let prefs=readPref('display',{range:21600,rate:5,offline:35,height:0,short:false})
 let active=readPref('active',1),managing=false,pollTimer,pollVersion=0,initialized=false
 const choices=new Map()
-const ids=()=>[...new Set([...Object.keys(live.nodes),...Object.keys(live.owners),...(live.boards||[]).map(b=>b.name)])]
+const allIds=()=>[...new Set([...Object.keys(live.nodes),...Object.keys(live.owners),...(live.boards||[]).map(b=>b.name)])]
 const owner=n=>Object.hasOwn(live.owners,n)?live.owners[n]:1
+const ids=()=>allIds().filter(n=>!archived('sensor',n)&&!archived('project',owner(n)))
 const assigned=()=>ids().filter(n=>owner(n)===active)
 const title=p=>live.projects[p]
 const workflow=$('#workflow')
@@ -487,11 +498,11 @@ function applyPrefs(){
 applyPrefs()
 $('#range').value=prefs.range
 function options(selected){
- return Object.entries(live.projects).map(([id,v])=>'<option value="'+id+'" '+(+id===selected?'selected':'')+'>'+esc(v)+'</option>').join('')
+ return Object.entries(live.projects).filter(([id])=>!archived("project",id)).map(([id,v])=>'<option value="'+id+'" '+(+id===selected?'selected':'')+'>'+esc(v)+'</option>').join('')
 }
 function nav(){
  const tabs=$('#tabs')
- const html=Object.entries(live.projects).map(([id,t])=>'<button data-project="'+id+'" class="'+(+id===active&&!building?'active':'')+'" aria-pressed="'+(+id===active&&!managing&&!building)+'">'+esc(t)+'</button>').join('')
+ const html=Object.entries(live.projects).filter(([id])=>!archived("project",id)).map(([id,t])=>'<button data-project="'+id+'" class="'+(+id===active&&!building?'active':'')+'" aria-pressed="'+(+id===active&&!managing&&!building)+'">'+esc(t)+'</button>').join('')
  if(tabs.dataset.rendered!==html){
   tabs.innerHTML=html;tabs.dataset.rendered=html
   const b=$('#tabs .active')
@@ -505,7 +516,7 @@ function nav(){
   filter.innerHTML='<option value="0">All projects</option>'+options(+filter.value)
   filter.dataset.rev=live.revision
  }
- for(const id of ['#settings','#newTab','#sensors','#firmwareTab'])$(id).disabled=false
+ for(const id of ['#settings','#newTab','#sensors','#firmwareTab','#lab','#alerts','#add'])$(id).disabled=false
 }
 function openProject(id){
  closeBuilder()
@@ -535,19 +546,28 @@ function card(n,manager){
  let s='<article style="--ink2:'+color(n)+'"><div class="row"><h3>'+name+'</h3>'
  const boardInfo=(live.boards||[]).filter(b=>b.name===n)
  if(boardInfo.length>1||boardInfo[0]?.ok===false){
-  s+='<span class="tag offline">Check board</span></div><p class="value"><strong>—</strong> % RH</p><p>'+(boardInfo.length>1?'Duplicate nodeName. Rename one board.':'SHT4x read failed. Check wiring.')+'</p>'
+  s+='<span class="tag offline">Check board</span></div><p class="value"><strong>—</strong> % RH</p><p>'+(boardInfo.length>1?'Duplicate node name. Rename one board.':'SHT4x read failed. Check wiring.')+'</p>'
  }else if(!sample||live.recorded?.[n]!==id){
   s+='<span class="tag warn">Waiting</span></div><p class="value"><strong>—</strong> % RH</p><p>Waiting for a reading in this project.</p><small>Use this exact node name in Firmware.</small>'
  }else{
-  const [ts,t,h,a,r]=sample,age=live.now-ts,limit=limits.get(n)
-  const offline=!connected||age>prefs.offline,over=h>limit
+  const [ts,t,h,a,r]=sample,age=live.now-ts,limit=live.rules?.[n]?.[0]??limits.get(n)
+  const offline=!connected||age>(live.rules?.[n]?.[1]??prefs.offline),over=h>limit
   const tag=offline?(connected?'Offline':'Stale'):over?'High RH':'Live'
   const g=Math.log(h/100)+17.62*t/(243.12+t)
   const dew=h>0?fmt(243.12*g/(17.62-g))+' °C':'—'
   s+='<span class="tag '+(offline?'offline':over?'warn':'')+'">'+tag+'</span></div>'+
   '<p class="value"><strong>'+fmt(h)+'</strong> <span class="units">% RH</span></p>'+
   '<p class="readings"><span>'+fmt(t,2)+' °C</span><span class="separator">·</span><span>'+fmt(a,2)+' g/m³</span></p><p class="dew">Dew point '+dew+'</p>'+
-  '<small title="'+new Date(ts*1000).toLocaleString()+'">'+(connected?ageLabel(age)+' ago':date(ts))+(r===0?' · USB':' · '+r+' dBm')+(limit==null?'':' · Limit '+limit+'%')+'</small>'
+  '<small title="'+new Date(ts*1000).toLocaleString()+'">'+(connected?ageLabel(age)+' ago':date(ts))+(prefs.short||r==null?'':r===0?' · USB':' · '+r+' dBm')+(limit==null?'':' · Limit '+limit+'%')+'</small>'
+ }
+ const b=boardInfo[0],pr=live.profiles?.[n]
+ if(pr&&sample&&b?.ok&&boardInfo.length===1&&b.serial===pr.serial&&live.recorded?.[n]===id&&b.ts===sample[0]){
+  s+='<small>Adjusted · '+fmt(sample[1]+pr.dt,2)+' °C · '+fmt(Math.min(100,Math.max(0,sample[2]+pr.dh)),2)+'% RH</small>'
+ }else if(pr)s+='<small>Profile inactive · verify probe serial and latest reading</small>'
+ if(manager&&!demo){
+  const d=b?.diag
+  if(b)s+='<small>Probe '+esc(b.serial)+' · Last contact '+ageLabel(live.now-b.ts)+' ago'+(d?.fw?'<br>v'+esc(d.fw)+' · '+d.interval+' s interval · up '+ageLabel(d.up)+'<br>Sequence '+d.seq+' · '+d.queued+' queued · '+d.dropped+' dropped':' · legacy firmware')+'</small>'
+  s+='<div class="group controls"><button data-build="'+name+'">Build firmware</button><button data-config="'+name+'">Configure</button></div>'
  }
  if(manager&&boardInfo.length)s+='<div class="muted">'+esc(boardInfo[0].sensor||'SHT4x')+' · Board '+esc(boardInfo[0].board)+' · '+esc(boardInfo[0].ip)+'</div>'
  if(manager)s+='<div class="assignment"><button data-node="'+name+'">'+esc(title(id))+' <span>Reassign ›</span></button></div>'
@@ -555,10 +575,34 @@ function card(n,manager){
 }
 function cards(){
  const list=assigned()
+ if(!demo){
+  const run=live.experiments[active],strip=$('#activeRun')
+  strip.hidden=!run
+  if(run){
+   const row=n=>{
+    const v=live.nodes[n],boards=live.boards.filter(b=>b.name===n)
+    return connected&&v&&live.recorded[n]===active&&v[0]>=run.started&&live.now-v[0]<=35&&boards.length<2&&boards[0]?.ok!==false?v:null
+   }
+   const a=row(run.inside),b=row(run.room)
+   const paired=a&&b&&Math.abs(a[0]-b[0])<=5
+   const delta=paired?'Inside − room · '+fmt(a[2]-b[2],2)+' RH points · '+fmt(a[3]-b[3],2)+' g/m³':run.room?'Waiting for paired readings':esc(run.inside)
+   const door=run.doors.at(-1)
+   const focused=document.activeElement?.id==='markDoor'
+   strip.innerHTML='<div class="row"><div><b>'+esc(run.name)+'</b> · '+ageLabel(live.now-run.started)+' elapsed<br>'+delta+
+     (door?'<br>Door closed '+ageLabel(live.now-door)+' ago · target ≤ '+run.goal+'% RH · '+(!a||a[0]<door?'waiting for reading':a[2]<=run.goal?'currently within target':'above target'):'')+
+     '</div><button id="markDoor">Mark door closed</button></div>'
+   if(focused)$('#markDoor').focus({preventScroll:true})
+   $('#markDoor').onclick=()=>markDoor(run,active)
+  }
+  const alerts=live.unread[active]||0
+  $('#alerts').textContent=alerts?'Alerts · '+alerts+' unread':'Alerts'
+  $('#alerts').classList.toggle('warn',!!alerts)
+  $('#lab').textContent=live.running[active]?'Experiments · #'+live.running[active]:'Experiments'
+ }
  $('#targets').disabled=!list.length
  $('#empty').hidden=!!list.length||!connected
  $('#defaultInfo').textContent='Unreserved boards first appear in '+title(1)+'.'
- $('#connection').textContent=connected?(demo?'Demo':'Connected')+' · '+clock(live.now)+' · '+list.length+' sensor'+(list.length===1?'':'s'):'Disconnected · last known readings'
+ $('#connection').textContent=connected?(demo?'Demo':streamUp?'Live stream':'Server connected · polling')+' · '+clock(live.now)+' · '+list.length+' sensor'+(list.length===1?'':'s')+(fixed?' · Cards show current readings, graph paused':''):'Disconnected · last known readings'
  if(!managing){
   $('#cards').innerHTML=list.map(n=>card(n,false)).join('')
   $('#manageGrid').replaceChildren()
@@ -568,30 +612,112 @@ function cards(){
  const filter=+$('#filter').value,query=$('#search').value.toLowerCase().trim()
  const matching=ids().filter(n=>(!filter||owner(n)===filter)&&(n+' '+title(owner(n))).toLowerCase().includes(query))
  $('#count').textContent=matching.length+' of '+ids().length+' sensors · '+Object.keys(live.projects).length+' projects'+(connected?'':' · Disconnected')
- const focus=document.activeElement?.dataset.node
+ const focus=document.activeElement
+ const key=['node','config','build'].find(k=>focus?.dataset?.[k])
  $('#manageGrid').innerHTML=matching.map(n=>card(n,true)).join('')
- if(focus)[...document.querySelectorAll('[data-node]')].find(el=>el.dataset.node===focus)?.focus({preventScroll:true})
+ if(key)[...document.querySelectorAll('#manageGrid button')].find(el=>el.dataset[key]===focus.dataset[key])?.focus({preventScroll:true})
  $('#noMatch').textContent=matching.length?'':ids().length?'No matching sensors.':'Reserve a board name or power on a configured sensor.'
+}
+let stream,streamUp=false,lastPush=0,painting=false,reconcileTimer
+const archived=(kind,name)=>live?.archived?.some(([k,v])=>k===kind&&v===String(name))
+function syncSoon(){
+ if(reconcileTimer||fixed||managing||building)return
+ reconcileTimer=setTimeout(()=>{reconcileTimer=null;if(!fixed&&!managing&&!building)refresh()},1200)
+}
+function appendReadings(previous){
+ if(!data||fixed||managing||building||document.hidden)return
+ let changed=false
+ for(const n of assigned()){
+  const row=live.nodes[n]
+  if(!row||live.recorded[n]!==active||live.sampleIds?.[n]===previous?.sampleIds?.[n])continue
+  const [ts,t,h,a]=row
+  const v=data.nodes[n],last=v?.rows.at(-1)
+  if(last&&last[0]>ts){syncSoon();continue}
+  if(!v&&ts<=data.end){syncSoon();continue}
+  const point=[ts,t,h,a],raw=[...point,ts,1,t,t,h,h,a,a]
+  if(!v)data.nodes[n]={rows:[raw],edges:[point,point]}
+  else{
+   if(last&&data.step>1&&Math.floor(last[0]/data.step)===Math.floor(ts/data.step)){
+    for(let i=1;i<=3;i++){
+     last[i]+=(point[i]-last[i])/(last[5]+1)
+     last[4+i*2]=Math.min(last[4+i*2],point[i])
+     last[5+i*2]=Math.max(last[5+i*2],point[i])
+    }
+    last[0]=ts;last[5]++
+   }else v.rows.push(raw)
+   v.edges[1]=point
+  }
+  changed=true
+ }
+ if(!changed)return
+ data.end=live.now;data.start=data.end-span()
+ for(const [n,v] of Object.entries(data.nodes)){
+  while(v.rows.length&&v.rows[0][0]<data.start)v.rows.shift()
+  if(!v.rows.length){delete data.nodes[n];continue}
+  if(v.edges[0][0]<data.start){
+   if(data.step===1)v.edges[0]=v.rows[0].slice(0,4)
+   else if(!reconcileTimer)reconcileTimer=setTimeout(()=>{reconcileTimer=null;if(!fixed)refresh()},10000)
+  }
+ }
+ data.events=data.events.filter(r=>r[0]>=data.start)
+ if(!painting){
+  painting=true
+  requestAnimationFrame(()=>{painting=false;if(data&&!managing&&!building&&!fixed) render()})
+ }
+}
+function startStream(){
+ if(demo||stream||!window.EventSource)return
+ stream=new EventSource('/stream')
+ stream.onmessage=e=>{
+  const state=JSON.parse(e.data)
+  streamUp=connected=true;lastPush=Date.now()
+  const previous=live
+  if(previous&&state.now<previous.now&&state.reason!=='sync')return
+  live=state
+  if(!title(active)||archived('project',active))active=1
+  nav();cards()
+  if(!initialized||previous?.revision!==state.revision){
+   initialized=true;refresh(true)
+  }else if(state.reason==='sample'||state.reason==='replay'){appendReadings(previous);if(state.reason==='replay')syncSoon()}
+  else if(!fixed&&['sync','event','replay','control'].includes(state.reason))syncSoon()
+ }
+ stream.addEventListener('tick',e=>{
+  streamUp=connected=true;lastPush=Date.now()
+  if(live){live.now=Number(e.data);cards()}
+ })
+ stream.onerror=()=>{streamUp=false;connected=false;if(live)cards();poll()}
 }
 async function poll(){
  clearTimeout(pollTimer)
  const version=++pollVersion
  let result
- try{result=demo?simulate(true):await get('/live',AbortSignal.timeout(8000))}catch{}
+ try{result=demo?simulate(true):await get('/live',AbortSignal.timeout(5500))}catch{}
  if(version!==pollVersion)return
- connected=!!result
- if(result){
-  const updated=live&&live.revision!==result.revision
+ connected=!!result||streamUp
+ if(result&&(!live||result.now>=live.now||demo)){
+  const previous=live,updated=live&&live.revision!==result.revision
   live=result
-  if(!title(active))active=1
+  if(!title(active)||archived('project',active))active=1
   nav()
   if(!initialized||updated){initialized=true;refresh(true)}
+  else if(!demo)appendReadings(previous)
+  startStream()
  }
  if(live)cards()
  else $('#connection').textContent='Server unavailable · retrying'
- pollTimer=setTimeout(poll,prefs.rate*1000)
+ pollTimer=setTimeout(poll,demo||streamUp?prefs.rate*1000:1000)
 }
+setInterval(()=>{
+ if(demo||!streamUp||Date.now()-lastPush<14000)return
+ stream.close();stream=null;streamUp=connected=false
+ if(live)cards()
+ poll()
+},3000)
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&!demo){poll();if(!fixed)refresh()}
+})
 function form(heading,body,label,submit,back=null,auth=false,step='The Desert Tabby'){
+ $('#abort').hidden=label==='Close'
  $('#workTitle').textContent=heading;$('#step').textContent=step
  $('#fields').innerHTML=body;$('#issue').textContent=''
  $('#workAuth').hidden=!auth||demo||!!sessionKey
@@ -609,11 +735,11 @@ function form(heading,body,label,submit,back=null,auth=false,step='The Desert Ta
 $('#abort').onclick=()=>workflow.close()
 workflow.addEventListener('close',()=>{$('#workKey').value=''})
 $('#entry').addEventListener('close',()=>{$('#key').value=''})
-const newID='<label>Reserve a new board ID (optional)<input id="newID" maxlength="32" placeholder="WineFridge-Upper" autocomplete="off"></label><small>Use the exact nodeName you will flash. Letters, numbers, dash or underscore. Start with a letter or number.</small>'
+const newID='<label>Reserve a node name (optional)<input id="newID" maxlength="32" placeholder="WineFridge-Upper" autocomplete="off"></label><small>Use the exact node name you will flash. Letters, numbers, dash or underscore. Start with a letter or number.</small>'
 function checkID(){
  const n=$('#newID').value.trim()
- if(n&&!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(n))throw Error('Enter a valid board ID.')
- if(ids().includes(n))throw Error('This board already exists. Select it from the list instead.')
+ if(n&&!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(n))throw Error('Enter a valid node name.')
+ if(allIds().includes(n))throw Error('This board already exists. Select it from the list instead.')
  return n
 }
 function checkTitle(id){
@@ -637,9 +763,9 @@ async function commit(payload){
  }else{
   const key=sessionKey||$('#workKey').value.trim()
   const res=await fetch('/projects',{method:'POST',headers:{'Content-Type':'application/json','X-Key':key},body:JSON.stringify(payload),signal:AbortSignal.timeout(12000)})
-  if(res.status===403){sessionKey='';$('#workAuth').hidden=false;throw Error('Check the sensor key in sensor.env.')}
-  if(res.status===409){await poll();throw Error('Projects changed elsewhere. Close and reopen this dialog.')}
-  if(!res.ok)throw Error(res.status===422?'Name already in use.':'Could not save. Check board IDs and project names.')
+  if(res.status===403){sessionKey='';$('#workAuth').hidden=false;throw Error('Check ADMIN_KEY in sensor.env. Older installations may use SENSOR_KEY.')}
+  if(res.status===409){await poll();throw Error('Check active experiments and archives, then reopen this dialog. Assignments may have changed.')}
+  if(!res.ok)throw Error(res.status===422?'Name already in use.':'Could not save. Check node names and project names.')
   sessionKey=key;$('#workKey').value=''
   const state=await res.json();project=state.project;Object.assign(live,state)
  }
@@ -670,24 +796,28 @@ function wizard(){
 $('#newTab').onclick=wizard
 function assign(n){
  const revision=live.revision,known=n&&ids().includes(n)
- form(n?(known?'Reassign ':'Assign ')+n:'Add sensor', (known?'<p>Currently in '+esc(title(owner(n)))+'. New readings will go to the selected project. Existing readings stay here.</p>':n?'<p>Reserve this nodeName for future reports. Configure the board with this server URL and key.</p>':newID.replace(' (optional)',''))+'<label>Destination project<select id="destination">'+options(known?owner(n):active)+'</select></label>','Save assignment',()=>{
+ form(n?(known?'Reassign ':'Assign ')+n:'Add sensor', (known?'<p>Currently in '+esc(title(owner(n)))+'. New readings will go to the selected project. Existing readings stay here.</p>':n?'<p>Reserve this node name for future reports. Configure the board with this server URL and key.</p>':newID.replace(' (optional)',''))+'<label>Destination project<select id="destination">'+options(known?owner(n):active)+'</select></label>','Save assignment',()=>{
   const project=+$('#destination').value,sensor=n||checkID()
-  if(!sensor)throw Error('Enter the board ID.')
+  if(!sensor)throw Error('Enter the node name.')
   if(known&&project===owner(n))throw Error('Select a different project. Use + Tab to create one.')
   return commit({action:'move',project,sensors:[sensor],revision})
  },null,true,'Sensors')
 }
-$('#manageGrid').onclick=e=>{const n=e.target.closest('button')?.dataset.node;if(n)assign(n)}
+$('#manageGrid').onclick=e=>{
+ const btn=e.target.closest('button')
+ if(btn?.dataset.build){showBuilder();$('#fwName').value=btn.dataset.build;describeBoard();return}
+ if(btn?.dataset.config)return configure(btn.dataset.config)
+ const n=e.target.closest('button')?.dataset.node;if(n)assign(n)}
 $('#register').onclick=$('#reserve').onclick=()=>assign('')
 $('#choose').onclick=toggleManager
 function settings(){
  const select=(id,label,values)=>'<label>'+label+'<select id="'+id+'">'+values.map(([v,s])=>'<option value="'+v+'" '+(+v===prefs[id]?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'
  form('View settings','<p>Saved in this browser for all projects.</p>'+
- select('rate','Check live cards every',[[5,'5 seconds'],[10,'10 seconds'],[30,'30 seconds']])+
+ select('rate','Verify live stream every',[[5,'5 seconds'],[10,'10 seconds'],[30,'30 seconds']])+
  select('offline','Flag as offline after',[[35,'35 seconds'],[60,'1 minute'],[180,'3 minutes']])+
  select('height','Graph height',[[0,'Automatic'],[220,'Compact'],[400,'Tall'],[550,'Extra tall']])+
  select('defaultRange','Default history window',[...$('#range').options].map(o=>[o.value,o.text]))+
- '<label class="pick"><input id="short" type="checkbox" '+(prefs.short?'checked':'')+'>Compact cards · hide dew point and signal</label><p><button type="button" id="rename">Rename current project</button></p>','Save settings',()=>{
+ '<label class="pick"><input id="short" type="checkbox" '+(prefs.short?'checked':'')+'>Compact cards · hide dew point and signal</label><p><button type="button" class="serverOnly" id="maintenance">Storage &amp; archives</button> <button type="button" id="rename">Rename current project</button></p>','Save settings',()=>{
   prefs={range:+$('#defaultRange').value,short:$('#short').checked,rate:+$('#rate').value,offline:+$('#offline').value,height:+$('#height').value}
   const saved=remember('display',prefs)
   workflow.close();applyPrefs();$('#range').value=prefs.range;fixed=0;cards();poll()
@@ -695,6 +825,7 @@ function settings(){
   if(!saved)notify('Settings applied for this session. Browser storage unavailable.')
  })
  $('#defaultRange').value=prefs.range
+ $('#maintenance').hidden=demo;$('#maintenance').onclick=maintenance
  $('#rename').onclick=()=>{
   const revision=live.revision
   form('Rename project','<label>Project name<input id="name" maxlength="36" value="'+esc(title(active))+'"></label>','Rename',()=>commit({action:'rename',project:active,name:checkTitle(active),revision}),settings,true)
@@ -716,7 +847,7 @@ function discoverUI(){
   }else{
    const key=sessionKey||$('#workKey').value.trim()
    const res=await fetch('/discover',{method:'POST',headers:{'X-Key':key,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(11000)})
-   if(res.status===403){sessionKey='';$('#workAuth').hidden=false;throw Error('Check the sensor key in sensor.env.')}
+   if(res.status===403){sessionKey='';$('#workAuth').hidden=false;throw Error('Check ADMIN_KEY in sensor.env. Older installations may use SENSOR_KEY.')}
    if(res.status===429)throw Error('Another search is running. Try again in a few seconds.')
    if(!res.ok)throw Error('Search unavailable. Check the server version.')
    sessionKey=key;$('#workKey').value=''
@@ -727,7 +858,7 @@ function discoverUI(){
    const duplicate=devices.filter(other=>other.name===d.name).length>1
    const known=ids().includes(d.name)
    const sensor=d.ok?(d.sensor||'SHT4x')+' · 0x44 · '+(d.serial==='00000000'?'serial unavailable':d.serial):'Sensor not reading · check SDA, SCL and power'
-   const status=duplicate?'Duplicate nodeName · rename one board in firmware':known?'Assigned to '+esc(title(owner(d.name))):'No assignment'
+   const status=duplicate?'Duplicate node name · rename one board in firmware':known?'Assigned to '+esc(title(owner(d.name))):'No assignment'
    return '<div class="device"><div class="row"><h3>'+esc(d.name)+'</h3><span class="tag '+(d.ok?'':'warn')+'">'+esc(d.via)+'</span></div>'+
     '<small>Board · '+esc(d.board)+' · '+esc(d.ip)+' · '+(d.signal===0?'USB':d.signal+' dBm')+'</small><div>'+esc(sensor)+'</div><div class="row"><small>'+status+'</small>'+
     (duplicate?'':'<button type="button" data-device="'+i+'">'+(known?'Reassign':'Assign')+'</button>')+'</div></div>'
@@ -797,12 +928,16 @@ function analyze(){
 }
 $('#reference').onchange=analyze
 $('#printReport').onclick=()=>{
+ if(!live||!data)return
  const oldTitle=document.title;document.title='The Desert Tabby - '+title(active)+' - '+date(data.end)
  const panels=[...document.querySelectorAll('details')],state=panels.map(e=>e.open)
  panels.forEach(e=>e.open=true);window.print();document.title=oldTitle;panels.forEach((e,i)=>e.open=state[i])
 }
 function render(){
- $('#analysis').hidden=false
+ $('#analysis').hidden=false;$('#printReport').disabled=false
+ $('#bundle').href='/bundle.zip?project='+active+'&seconds='+span()+'&end='+data.end
+ $('#bundle').hidden=demo
+ if(live)cards()
  const m=metric(),d=m===3?2:1
  const nodes=Object.entries(data.nodes)
  const labels=nodes.map(([n])=>'<label style="--ink2:'+color(n)+'"><input type="checkbox" value="'+n+'" '+(hidden.has(n)?'':'checked')+'>'+esc(n)+(owner(n)!==active?' (past)':'')+'</label>').join('')
@@ -910,10 +1045,10 @@ function draw(){
   const point=cursor==null?prev:near
   if(cursor==null||Math.abs(x(point[0])-cursor)<Math.max(3,12*(R-L)/span)){
    ctx.beginPath();ctx.arc(x(point[0]),y(point[m]),cursor==null?3:4,0,Math.PI*2);ctx.fill()
-   details.push(n+' '+fmt(point[m],2)+' '+unit[m]+(point[5]>1?' ('+fmt(point[4+2*m],2)+'–'+fmt(point[5+2*m],2)+')':''))
+   details.push(n+' · '+(point[5]>1?clock(point[4])+'–':'')+clock(point[0])+' · '+fmt(point[m],2)+' '+unit[m]+(point[5]>1?' ('+fmt(point[4+2*m],2)+'–'+fmt(point[5+2*m],2)+')':''))
   }
  }
- $('#tip').textContent=cursor==null?'Hover, tap or use arrow keys to inspect the graph':new Date(1000*(data.start+(cursor-L)*span/(R-L))).toLocaleString()+'   ·   '+(details.join('   /   ')||'No nearby readings')
+ $('#tip').textContent=cursor==null?'Hover, tap or use arrow keys to inspect the graph':'Cursor '+new Date(1000*(data.start+(cursor-L)*span/(R-L))).toLocaleString()+'   ·   '+(details.join('   /   ')||'No nearby readings')
 }
 async function refresh(reset=false){
  if(managing||building)return
@@ -922,7 +1057,7 @@ async function refresh(reset=false){
  const task=controller=new AbortController()
  const timeout=setTimeout(()=>task.abort(),45000)
  if(reset){
-  data=null;cursor=null;$('#analysis').hidden=true;$('#legend').replaceChildren();delete $('#legend').dataset.labels;canvas.width=1;$('#eventExport').hidden=true
+  data=null;cursor=null;$('#printReport').disabled=true;$('#bundle').hidden=true;$('#analysis').hidden=true;$('#legend').replaceChildren();delete $('#legend').dataset.labels;canvas.width=1;$('#eventExport').hidden=true
   for(const sel of ['#period','#events','tbody','#tip'])$(sel).textContent=''
   $('#csv').setAttribute('aria-disabled','true');$('#csv').removeAttribute('href')
   $('#status').textContent='Loading…'
@@ -932,6 +1067,7 @@ async function refresh(reset=false){
   const result=demo?simulate(false):await get('/data?project='+active+'&seconds='+span()+(fixed?'&end='+fixed:''),task.signal)
   if(controller!==task)return
   data=result
+  if(!fixed&&!demo&&live&&Object.values(live.nodes).some(row=>row[0]>data.end))syncSoon()
   $('#fail').textContent=''
   render()
  }catch(e){
@@ -941,7 +1077,7 @@ async function refresh(reset=false){
   $('#status').textContent=data?'Last successful update':''
  }finally{
   clearTimeout(timeout)
-  if(!managing&&!building&&controller===task&&(failed||!fixed))timer=setTimeout(refresh,failed?10000:span()>86400?60000:span()>21600?15000:5000)
+  if(!managing&&!building&&controller===task&&(failed||!fixed))timer=setTimeout(refresh,failed?10000:streamUp?30000:span()>86400?60000:span()>21600?15000:5000)
  }
 }
 $('#back').onclick=()=>{if(data){fixed=data.start;refresh(true)}}
@@ -1028,7 +1164,7 @@ $('#entry form').onsubmit=async e=>{
     const res=await fetch('/event',{method:'POST',body:JSON.stringify({note,project:active}),headers:{'X-Key':key,'Content-Type':'application/json'},signal:AbortSignal.timeout(10000)})
     if(res.status===403){
      sessionKey='';$('#keyLabel').hidden=false
-     throw Error('Check the sensor key in sensor.env.')
+     throw Error('Check ADMIN_KEY in sensor.env. Older installations may use SENSOR_KEY.')
     }
     if(!res.ok)throw Error('Could not save the event.')
     sessionKey=key;$('#key').value=''
@@ -1079,7 +1215,7 @@ function describeBoard(){
  (usb?'<p>Install pyserial, then replace COM5 and the example URL below. The bridge prompts for the key.</p><code>python -m pip install pyserial<br>python pico_bridge.py COM5 http://192.168.1.50:8787</code>':''):
  '<ol><li>Connect the matching board by USB. Save any settings you need before overwriting firmware.</li><li>Install esptool 5.1+ with <strong>python -m pip install -U esptool</strong>. Write the full .bin at address 0x0. Replace COM5 and the filename.</li></ol><code>python -m esptool --chip '+id.split('_')[0]+' --port COM5 write-flash 0x0 firmware.bin</code><p>Reset the board. Use Sensors → Find devices or check the serial monitor at 115200 baud.</p>'
  const name=fwName()
- $('#fwOwner').textContent=!demo&&live&&ids().includes(name)?'Already registered in '+title(owner(name))+'. Reuse only for the same node.':'Use the exact ID reserved in Sensors. Unreserved IDs report to the first project.'
+ $('#fwOwner').textContent=!demo&&live&&ids().includes(name)?(live.nodes[name]?'Already reporting in '+title(owner(name))+'. Reuse only for the same node.':'Reserved in '+title(owner(name))+' · awaiting a reading.'):'Use the exact name reserved in Sensors. Unreserved names report to the first project.'
 }
 function closeBuilder(){
  if(!building)return
@@ -1132,7 +1268,7 @@ function makeProfile(id){
   put(318,96,key,'Sensor key')
  }
  put(415,7,$('#fwSensor').value,'Sensor')
- cfg.set([...fwPins(id),0x44],423)
+ cfg.set([...fwPins(id),0x44,+$('#fwInterval').value],423)
  new DataView(cfg.buffer).setUint32(508,crc32(cfg.subarray(0,508)),true)
  return cfg
 }
@@ -1172,7 +1308,7 @@ async function assemble(id,cfg){
  const zipped=Uint8Array.from(atob(img.data),c=>c.charCodeAt(0))
  const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))
  const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
- if(img.id!==id||bytes.length!==img.length||crc32(bytes)!==img.crc)throw Error('Board image verification failed.')
+ if(img.version!=='2.6'||img.id!==id||bytes.length!==img.length||crc32(bytes)!==img.crc)throw Error('Board image verification failed.')
  if(isPico(id))return finishUF2(bytes,cfg)
  const offset=id==='esp8266'?0xff000:0x190000
  if(bytes.length>offset)throw Error('Unexpected flash layout.')
@@ -1196,6 +1332,143 @@ $('#fwForm').onsubmit=async e=>{
  }catch(err){if(version===fwEpoch)status.textContent=err.message}
  finally{btn.disabled=false}
 }
+// Operator workflows use a separate credential. Never store it in browser storage.
+const action=(id,label)=>'<button type="button" id="'+id+'">'+esc(label)+'</button>'
+const input=(id,label,value='',attrs='')=>'<label>'+esc(label)+'<input id="'+id+'" value="'+esc(value??'')+'" '+attrs+'></label>'
+const num=id=>$(id).value===''?null:Number($(id).value)
+const pretty=(x,u='')=>x==null?'—':fmt(x,2)+u
+const when=t=>new Date(t*1000).toLocaleString()
+const group=s=>'<div class="group">'+s+'</div>'
+const section=s=>'<div class="device">'+s+'</div>'
+async function operate(body,path='/control'){
+ const key=sessionKey||$('#workKey').value.trim()
+ const res=await fetch(path,{method:'POST',headers:{'X-Key':key,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ if(res.status===403){sessionKey='';$('#workAuth').hidden=false;throw Error('Enter ADMIN_KEY from sensor.env.')}
+ if(res.status===409)throw Error('State changed or an experiment is using this item. Refresh and check the current run.')
+ if(!res.ok)throw Error('Check the fields, probe assignment and server connection.')
+ sessionKey=key;$('#workKey').value=''
+ return res
+}
+function edit(label,body,button,payload,back){
+ form(label,body,button,async()=>{
+  await operate(payload())
+  workflow.close();await poll();notify('Saved to the collector.')
+ },back,true,'Collector · shared across browsers')
+}
+function archive(kind,n,hide){
+ const label=kind==='sensor'?n:title(n)
+ edit((hide?'Archive ':'Restore ')+label+'?',hide?'<p>This hides the item and pauses new alerts. Logging and history continue. Restore it from Settings → Storage &amp; archives.</p>':'<p>Show this item and resume alerts.</p>',hide?'Archive':'Restore',()=>({op:'archive',kind,hide,project:kind==='project'?+n:owner(n),sensor:n}),maintenance)
+}
+function configure(n){
+ const project=owner(n),b=live.boards.find(x=>x.name===n),pr=live.profiles[n]
+ const [limit,timeout]=live.rules[n]||[null,35]
+ edit(n+' · alerts', '<p>Shared rules apply even when the dashboard is closed. An empty upper limit disables server RH alerts. Shared limits take precedence over local limits.</p>'+
+ input('shared','Upper limit (% RH)',limit,'type="number" min="0" max="100" step=".1"')+
+ '<label>Offline after<select id="timeout">'+[15,35,60,180].map(x=>'<option value="'+x+'" '+(timeout===x?'selected':'')+'>'+x+' seconds</option>').join('')+'</select></label>'+
+ group(action('profile','Calibration profile')+action('hideNode','Archive sensor')),
+ 'Save alerts',()=>({op:'rule',project,sensor:n,rh:num('#shared'),timeout:num('#timeout')}))
+ $('#hideNode').onclick=()=>archive('sensor',n,true)
+ $('#profile').disabled=!b||b.serial==='00000000'
+ $('#profile').onclick=()=>{
+  const same=pr?.serial===b.serial
+  edit(n+' · calibration','<p>Probe '+esc(b.serial)+'. Enter reference minus probe after co-location. Only the adjusted card line uses these offsets. History, alerts and reports use original readings. Enter zeros to reset.</p>'+
+   input('deltaT','Temperature offset (°C)',same?pr.dt:0,'type="number" step=".01" min="-10" max="10" required')+
+   input('deltaH','Humidity offset (RH points)',same?pr.dh:0,'type="number" step=".01" min="-30" max="30" required')+
+   input('source','Reference and conditions',same?pr.note:'','maxlength="80" required'),
+   'Save profile',()=>({op:'profile',sensor:n,project,serial:b.serial,dt:num('#deltaT'),dh:num('#deltaH'),note:$('#source').value}),()=>configure(n))
+ }
+}
+function maintenance(){
+ const items=live.archived
+ form('Storage & archives','<p id="disk">Checking storage…</p><p>Backup includes every project and raw reading. Store it privately. Save sensor.env separately. Restore instructions are in README.md.</p>'+
+ group(action('backup','Download database')+(active!==1?action('hideProject','Archive '+title(active)):'')+action('forget','Forget operator key'))+
+ '<h3>Archived items</h3>'+(items.length?items.map(([kind,n],i)=>section(action('restore'+i,'Restore '+(kind==='project'?title(n):n)))).join(''):'<p>None archived.</p>'),'Done',()=>workflow.close(),settings)
+ get('/health').then(h=>{
+  if($('#disk'))$('#disk').textContent='Database '+fmt(h.bytes/1048576)+' MiB · '+fmt(h.free/1073741824,2)+' GiB free'+(h.free<1073741824?' · Low storage':'')+(h.separateKeys?'':' · Set a separate ADMIN_KEY')
+ }).catch(()=>{if($('#disk'))$('#disk').textContent='Storage check unavailable'})
+ $('#forget').onclick=()=>{sessionKey='';workflow.close();notify('Operator key forgotten.')}
+ $('#backup').onclick=()=>form('Backup all projects','<p>Download a consistent SQLite snapshot of the collector. Large databases may take several minutes.</p>','Download',async()=>{
+  const res=await operate({},'/backup')
+  const link=document.createElement('a')
+  link.download='Tabby-'+new Date().toISOString().slice(0,10)+'.db'
+  link.href=URL.createObjectURL(await res.blob());link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+  workflow.close()
+ },maintenance,true)
+ if($('#hideProject'))$('#hideProject').onclick=()=>archive('project',active,true)
+ items.forEach(([kind,n],i)=>$('#restore'+i).onclick=()=>archive(kind,n,false))
+}
+function startRun(){
+ const project=active,list=assigned()
+ const opts=list.map(n=>'<option>'+esc(n)+'</option>').join('')
+ const mass='type="number" step=".01" min="0" max="100000"'
+ edit('New experiment',input('runName','Run name','','required maxlength="80" placeholder="EPDM seal · dry baseline"')+
+ '<label>Inside sensor<select required id="inside">'+opts+'</select></label><label>Ambient reference<select id="room"><option value="">None</option>'+opts+'</select></label>'+
+ input('goal','Door recovery target (% RH)',20,'required type="number" min="0" max="100" step=".1"')+
+ input('setup','Seal, dryer and test conditions','','maxlength="160"')+
+ '<p>Optional sieve test · use the same basket and scale at both weighings.</p>'+
+ input('batch','Basket or batch ID','','maxlength="80"')+input('tare','Empty basket (g)',0,mass+' required')+input('initial','Starting gross mass (g)','',mass),
+ 'Start now',()=>{
+  if($('#inside').value===$('#room').value)throw Error('Choose a different ambient probe.')
+  if(num('#initial')!=null&&(!$('#batch').value.trim()||num('#initial')<num('#tare')))throw Error('Enter a batch ID and a gross weight at least as large as the tare.')
+  return {op:'start',project,sensor:$('#inside').value,room:$('#room').value,name:$('#runName').value,goal:num('#goal'),setup:$('#setup').value,batch:$('#batch').value,tare:num('#tare'),initial:num('#initial')}
+ },()=>showLab())
+}
+function comparison(runs){
+ if(runs.length<2)return ''
+ return '<div class="scroll" style="overflow:auto"><table style="table-layout:auto;min-width:390px"><thead><tr><th>Run</th><th>Δ g/m³ vs room</th><th>g/m³/h</th><th>Gain g</th><th>Recovery s¹</th></tr></thead><tbody>'+
+ runs.map(r=>'<tr><td>#'+r.rid+'</td><td>'+pretty(r.deltaA)+'</td><td>'+pretty(r.rate)+'</td><td>'+pretty(r.gain)+'</td><td>'+pretty(r.recovered.at(-1))+'</td></tr>').join('')+
+ '</tbody></table></div><small>¹ Last closure of each run. Compare like targets, loads and conditions.</small>'
+}
+function runReport(r){
+ return '<section><h3>#'+r.rid+' · '+esc(r.name)+'</h3><p>'+when(r.started)+' – '+(r.ended?when(r.ended):'running')+'</p>'+
+ '<p>'+esc(r.setup)+' · '+esc(r.inside)+(r.room?' vs '+esc(r.room):'')+'</p>'+
+ '<p>'+r.count+(r.count===1?' reading':' readings')+' · '+r.gaps+(r.gaps===1?' gap':' gaps')+' over 35 s'+(r.swapped?' · Probe changed, interpret cautiously':'')+'</p>'+
+ '<p>RH range '+pretty(r.low)+' to '+pretty(r.high)+'% · Moisture trend '+pretty(r.rate,' g/m³/h')+'</p>'+
+ (r.first?'<p>Start → end · '+pretty(r.first[1])+' → '+pretty(r.last[1])+' °C · '+pretty(r.first[2])+' → '+pretty(r.last[2])+'% RH · '+pretty(r.first[3])+' → '+pretty(r.last[3])+' g/m³</p>':'')+
+ (r.room?'<p>Inside minus room · '+pretty(r.deltaH,' RH points')+' · '+pretty(r.deltaA,' g/m³')+' · '+r.pairs+(r.pairs===1?' match':' matches')+'</p>':'')+
+ (r.initial==null?'':'<p>Batch '+esc(r.batch)+' · tare '+pretty(r.tare,' g')+' · gross '+pretty(r.initial)+' → '+pretty(r.final,' g')+' · net start '+pretty(r.initial-r.tare,' g')+' · gain '+pretty(r.gain,' g')+'</p>')+
+ r.doors.map((t,i)=>'<p>Door closed '+when(t)+' · ≤ '+r.goal+'% RH · '+(r.recovered[i]==null?'no recovery observed':pretty(r.recovered[i],' s'))+'</p>').join('')+'</section>'
+}
+const methodology='<p>Raw readings. Each inside point uses the nearest ambient point within 5 seconds. Trend uses first and last absolute humidity over at least 10 minutes. Heat and desiccant also affect it. Recovery uses the first reading at or below target after each door closure. Gaps can delay detection.</p>'
+function markDoor(r,project){return edit('Door recovery','<p>Record the time you close the door. The collector will look for the first inside reading at or below '+r.goal+'% RH.</p>','Mark closed now',()=>({op:'door',project,rid:r.rid}),()=>showLab())}
+async function showLab(alertView=false){
+ const project=active
+ form(alertView?'Alert history':'Experiments','<p>Loading…</p>','Close',()=>workflow.close())
+ let info
+ try{info=await get('/lab?project='+project+(alertView?'&alerts=1':''))}catch{if(workflow.open)$('#issue').textContent='Could not load records.';return}
+ if(!workflow.open||project!==active||$('#workTitle').textContent!==(alertView?'Alert history':'Experiments'))return
+ if(alertView){
+  $('#fields').innerHTML='<p>Up to 100 episodes, unread first · acknowledge to mark as read. Configure thresholds in Sensors → Configure. Alerts are logged by the collector.</p>'+
+   (info.alerts.map(a=>section('<h3>'+esc(a.sensor)+' · '+esc(a.kind)+'</h3><p>'+when(a.opened)+(a.closed?' – '+when(a.closed):' · active')+(a.peak!=null?' · peak '+pretty(a.peak,'%'):'')+'</p>'+(a.ack?'Acknowledged':action('ack'+a.aid,'Acknowledge')))).join('')||'<p>No alerts for this project.</p>')
+  for(const a of info.alerts)if(!a.ack)$('#ack'+a.aid).onclick=()=>edit('Acknowledge '+a.sensor,'<p>Keep this episode in history and mark it as read.</p>','Acknowledge',()=>({op:'ack',project,aid:a.aid}),()=>showLab(true))
+  return
+ }
+ const runs=info.runs,r=runs[0],running=r&&!r.ended
+ $('#fields').innerHTML=group(running?action('door','Mark door closed')+action('finish','Finish run'):action('startRun','New experiment'))+
+ '<p>Compare the latest 12 runs. Refresh this snapshot by reopening Experiments.</p>'+
+ (runs.length?group(action('printRuns','Print selected / Save PDF')):'')+
+ comparison(runs)+runs.map((item,i)=>section('<label class="pick"><input type="checkbox" class="included" '+(i===0?'checked':'')+'> Include in report</label>'+runReport(item))).join('')+methodology
+ if(running){
+  $('#door').onclick=()=>markDoor(r,project)
+  $('#finish').onclick=()=>edit('Finish '+r.name,r.initial==null?'<p>End this run now?</p>':input('finalMass','Final gross mass (g) · '+r.batch,'','type="number" step=".01" min="'+r.tare+'" max="100000"')+'<p>Leave empty if no final weighing is available.</p>','Finish now',()=>({op:'finish',project,rid:r.rid,final:r.initial==null?null:num('#finalMass')}),()=>showLab())
+ }else{
+  $('#startRun').disabled=!assigned().length
+  if(!assigned().length)$('#issue').textContent='Add an inside sensor to start.'
+  $('#startRun').onclick=startRun
+ }
+ if(runs.length)$('#printRuns').onclick=()=>{
+  const chosen=runs.filter((_,i)=>document.querySelectorAll('.included')[i].checked)
+  if(!chosen.length){$('#issue').textContent='Select at least one run.';return}
+  const out=$('#reportBody')
+  out.innerHTML='<h1>The Desert Tabby · '+esc(title(project))+'</h1><p>Experiment report · '+when(live.now)+'</p>'+comparison(chosen)+chosen.map(runReport).join('')+methodology
+  workflow.close();document.body.classList.add('runPrint')
+  try{window.print()}finally{document.body.classList.remove('runPrint')}
+ }
+}
+$('#lab').onclick=()=>showLab()
+$('#alerts').onclick=()=>showLab(true)
+if(demo)document.querySelectorAll('.serverOnly').forEach(el=>el.hidden=true)
 
 poll()
 </script>

@@ -39,6 +39,7 @@ def check(binary,id,sensor,usb):
     assert len(cfg)==512
     assert cfg[:8]==b'TABBY22\x00' and zlib.crc32(cfg[:508])==int.from_bytes(cfg[508:],'little')
     def field(i):return cfg[i:].split(b'\0')[0].decode()
+    assert cfg[426]==2
     assert field(8)=='Upper-Tray' and field(415)==sensor
     assert list(cfg[423:426])==([21,22,68] if id=='esp32' else [4,5,68])
     if usb: assert not any(cfg[41:415])

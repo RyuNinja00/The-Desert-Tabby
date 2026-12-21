@@ -3,3 +3,4 @@ const char networkName[]="YOUR_WIFI";
 const char networkPassword[]="YOUR_PASSWORD";
 const char endpoint[]="http://192.168.1.100:8787/sample";
 const char accessKey[]="PASTE_INSTALLER_KEY";
+#define TABBY_SECONDS 2 // Choose 1, 2, 5 or 10 seconds

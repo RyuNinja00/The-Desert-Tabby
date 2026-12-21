@@ -6,6 +6,7 @@ root=Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as tmp:
     d=Path(tmp)
     shutil.copy(root/'TurtleNode/TurtleNode.ino',d)
+    shutil.copy(root/'TurtleNode/telemetry.h',d)
     (d/'settings.h').write_text('#define TABBY_BUILDER 1\n')
     (d/'Arduino.h').write_text(r"""
 #include <cstdio>
@@ -23,7 +24,7 @@ uint32_t ticks;
 uint32_t millis(){return ticks;}
 void delay(unsigned t){ticks+=t;}
 struct { void begin(int){} void println(const char*s){puts(s);} } Serial;
-struct { const char*getChipID(){return "11223344ABCDEF00";} } rp2040;
+struct { unsigned hwrand32(){return 42;} const char*getChipID(){return "11223344ABCDEF00";} } rp2040;
 """)
     (d/'Wire.h').write_text(r"""
 struct FakeWire{
@@ -86,3 +87,30 @@ int main(){
             assert abs(good['h']-max(0,min(100,-6+125*b/65535)))<.001
             assert all(not r['ok'] and not {'h','t'}.intersection(r) for r in bad)
         print(model,'profile, serial, conversions, CRC errors, short reads and missing device passed')
+
+# Exercise the same bounded queue compiled into both Wi-Fi stacks.
+with tempfile.TemporaryDirectory() as tmp:
+    d=Path(tmp)
+    (d/'queue.cpp').write_text(r"""
+#include "telemetry.h"
+#include <cassert>
+int main(){
+ assert(period(0)==2 && period(1)==1 && period(10)==10 && period(3)==2);
+ for(unsigned i=0;i<122;i++){
+  encodeReading("Node","ABCDEF01","SHT41",-55,0xBEEFBEEF,1,25500,13000,0xffff0000u+2000*i,2);
+  acknowledge(0);
+ }
+ assert(pending==120 && lost==2);
+ for(unsigned i=0;i<20;i++){
+  encodeReading("Node","ABCDEF01","SHT41",-55,0xBEEFBEEF,1,25500,13000,0xffff0000u+2000*(122+i),2);
+  puts(packet);
+  acknowledge(1);
+ }
+ assert(!pending && lost==2);
+}
+""")
+    subprocess.run(['g++','-std=c++17','-I'+str(root/'TurtleNode'),'queue.cpp','-o','queue'],cwd=d,check=True)
+    records=list(map(json.loads,subprocess.check_output([str(d/'queue')]).splitlines()))
+    assert [x[0] for r in records for x in r['history']]==list(range(3,123))
+    assert records[0]['history'][0][1]==240000
+    print('Queue overflow, clock rollover and replay order passed')

@@ -1,16 +1,45 @@
 #!/bin/bash
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
+for tool in docker openssl; do command -v "$tool" >/dev/null || { echo "Missing $tool"; exit 1; }; done
+if docker container inspect the-desert-tabby >/dev/null 2>&1; then
+  echo "Existing container found. Follow the README upgrade steps first."
+  exit 1
+fi
+for f in server.py lab.py storage.py index.html firmware/{esp8266,esp32,esp32c2,esp32c2_26,esp32c3,esp32c5,esp32c6,esp32c61,pico,picow,pico2,pico2w}.json; do
+  test -s "$f" || { echo "Missing $f"; exit 1; }
+done
 mkdir -p data
 if [ ! -f sensor.env ]; then
-  printf 'SENSOR_KEY=%s\n' "$(openssl rand -hex 24)" > sensor.env
+  if [ -f data/readings.db ]; then echo "Restore sensor.env before upgrading."; exit 1; fi
+  key=$(openssl rand -hex 24)
+  printf 'SENSOR_KEY=%s\n' "$key" > sensor.env
 fi
-grep -Eq '^SENSOR_KEY=[a-f0-9]{48}$' sensor.env || { echo 'Check sensor.env'; exit 1; }
+if ! grep -q '^ADMIN_KEY=' sensor.env; then
+  key=$(openssl rand -hex 24)
+  printf '\nADMIN_KEY=%s\n' "$key" >> sensor.env
+fi
+chmod 600 sensor.env
+for name in SENSOR_KEY ADMIN_KEY; do
+  grep -Eq "^${name}=[!-~]{16,96}$" sensor.env || { echo "Check $name in sensor.env"; exit 1; }
+done
 docker run -d --name the-desert-tabby --restart unless-stopped \
   --network host -v "$PWD/data:/data" -v "$PWD/server.py:/app/server.py:ro" \
+  -v "$PWD/storage.py:/app/storage.py:ro" -v "$PWD/lab.py:/app/lab.py:ro" \
   -v "$PWD/index.html:/app/index.html:ro" -v "$PWD/firmware:/app/firmware:ro" -w /app --env-file sensor.env \
   -e DB=/data/readings.db --log-opt max-size=5m --log-opt max-file=2 \
-  python:3.12-alpine python -B server.py
-echo "Private key for the Firmware tab or settings.h"
-cut -d= -f2 sensor.env
+  --health-cmd="python -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:8787/health\", timeout=4)'" \
+  --health-interval=30s --health-start-period=2m \
+  python:3.12-alpine python -Bu server.py
+for attempt in {1..90}; do
+  if docker exec the-desert-tabby python -c 'import urllib.request as u,json
+h=json.load(u.urlopen("http://127.0.0.1:8787/health",timeout=3))
+assert h["version"]=="2.6" and h["separateKeys"] and h["free"]>0' 2>/dev/null; then
+    echo "Tabby 2.6 ready on port 8787. Run cat sensor.env privately for SENSOR_KEY (boards) and ADMIN_KEY (operator)."
+    exit 0
+  fi
+  sleep 2
+done
+echo "Readiness unconfirmed. A large migration may still be running. Check disk space, keys and docker logs --tail 30 the-desert-tabby."
+exit 1

@@ -1,4 +1,4 @@
-The Desert Tabby 2.2 firmware components
+The Desert Tabby 2.6 firmware components
 
 Use each image only on the indicated vendor's corresponding silicon.
 Arduino board packages and SDK sources are identified in FIRMWARE.md.

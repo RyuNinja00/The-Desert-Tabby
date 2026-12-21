@@ -1,6 +1,14 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include "settings.h"
+#include "telemetry.h"
+#if defined(ESP8266)
+extern "C" {
+#include <user_interface.h>
+}
+#elif defined(ARDUINO_ARCH_ESP32)
+#include <esp_random.h>
+#endif
 #if defined(ARDUINO_ARCH_RP2040)
   #if !defined(PICO_CYW43_SUPPORTED) || !PICO_CYW43_SUPPORTED
     #define TABBY_USB
@@ -60,6 +68,9 @@ bool loadProfile(){
   strlcpy(cfg.url,endpoint,sizeof cfg.url);
   strlcpy(cfg.model,"SHT4x",sizeof cfg.model);
   cfg.address=0x44;
+#ifdef TABBY_SECONDS
+  cfg.reserved[0]=TABBY_SECONDS;
+#endif
   #if defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_IDF_TARGET_ESP32)
     cfg.sda=21;cfg.scl=22;
   #else
@@ -131,12 +142,15 @@ void setup(){
   }
 #if defined(ARDUINO_ARCH_RP2040)
   Wire.setSDA(cfg.sda); Wire.setSCL(cfg.scl); Wire.begin();
+  snprintf(sessionId,sizeof sessionId,"%08X%08X",(unsigned)rp2040.hwrand32(),(unsigned)rp2040.hwrand32());
   const char *id=rp2040.getChipID();
   snprintf(board,sizeof board,"%08X",(unsigned)strtoul(id+strlen(id)-8,nullptr,16));
 #elif defined(ESP8266)
+  snprintf(sessionId,sizeof sessionId,"%08X%08X",(unsigned)os_random(),(unsigned)os_random());
   Wire.begin(cfg.sda,cfg.scl);
   snprintf(board,sizeof board,"%08X",(unsigned)ESP.getChipId());
 #else
+  snprintf(sessionId,sizeof sessionId,"%08X%08X",(unsigned)esp_random(),(unsigned)esp_random());
   Wire.begin(cfg.sda,cfg.scl);
   snprintf(board,sizeof board,"%08X",(unsigned)(ESP.getEfuseMac()>>16));
 #endif
@@ -160,16 +174,11 @@ void loop(){
 #ifndef TABBY_USB
   if(WiFi.status()==WL_CONNECTED)signal=(int)WiFi.RSSI();
 #endif
-  char values[64]={},body[270];
-  if(good){
-    float t=-45+175.0f*a/65535;
-    float h=constrain(-6+125.0f*b/65535,0.0f,100.0f);
-    snprintf(values,sizeof values,",\"t\":%.3f,\"h\":%.3f",t,h);
-  }
-  snprintf(body,sizeof body,"{\"id\":\"%s\",\"signal\":%d,\"board\":\"%s\",\"serial\":\"%08X\",\"sensor\":\"%s\",\"ok\":%s%s}",
-           cfg.name,signal,board,(unsigned)serialNumber,cfg.model,good?"true":"false",values);
-  Serial.println(body);
+  unsigned seconds=period(cfg.reserved[0]);
+  encodeReading(cfg.name,board,cfg.model,signal,serialNumber,good,a,b,start,seconds);
+  Serial.println(packet);
 #ifndef TABBY_USB
+  bool delivered=false;
   if(WiFi.status()!=WL_CONNECTED){
     Serial.println("Waiting for WiFi");
     static uint32_t retry=0;
@@ -178,19 +187,24 @@ void loop(){
     WiFiClient client;
     HTTPClient http;
     if(http.begin(client,String(cfg.url))){
-      http.setTimeout(3000);
+      http.setTimeout(800);
+#if defined(ARDUINO_ARCH_ESP32)
+      http.setConnectTimeout(650);
+#endif
       http.addHeader("Content-Type","application/json");
       http.addHeader("X-Key",cfg.key);
-      int status=http.POST(String(body));
+      int status=http.POST(String(packet));
+      delivered=status==200;
       Serial.printf("HTTP %d\n",status);
       http.end();
     }else Serial.println("Invalid endpoint");
   }
+  acknowledge(delivered);
 #endif
-  while(millis()-start<10000){
+  while(millis()-start<seconds*1000){
 #ifndef TABBY_USB
     discover();
 #endif
-    delay(25);
+    delay(5);
   }
 }

@@ -1,3 +1,6 @@
+#include "esp_random.h"
+#include "esp_timer.h"
+#include "../../TurtleNode/telemetry.h"
 // Native ESP-IDF target for ESP32-C2 and C61, sharing the Arduino wire format.
 #include <stdio.h>
 #include <string.h>
@@ -90,6 +93,8 @@ static void discovery(void *arg){
     }
 }
 static void reporter(void *arg){
+    snprintf(sessionId,sizeof sessionId,"%08X%08X",(unsigned)esp_random(),(unsigned)esp_random());
+    unsigned seconds=period(cfg.reserved[0]);
     for(;;){
         TickType_t began=xTaskGetTickCount();
         if(!(xEventGroupGetBits(state)&1))esp_wifi_connect();
@@ -101,26 +106,24 @@ static void reporter(void *arg){
         portENTER_CRITICAL(&lock);
         serial_id=sn;healthy=ok;signal_db=r;
         portEXIT_CRITICAL(&lock);
-        char body[270],values[64]={0};
-        if(ok){
-            double t=-45+175.0*a/65535, h=-6+125.0*b/65535;
-            snprintf(values,sizeof(values),",\"t\":%.3f,\"h\":%.3f",t,h<0?0:(h>100?100:h));
-        }
-        snprintf(body,sizeof(body),"{\"id\":\"%s\",\"signal\":%d,\"board\":\"%s\",\"serial\":\"%08" PRIX32 "\",\"sensor\":\"%s\",\"ok\":%s%s}",
-                 cfg.name,r,chip,sn,cfg.model,ok?"true":"false",values);
-        puts(body);
+        encodeReading(cfg.name,chip,cfg.model,r,sn,ok,a,b,esp_timer_get_time()/1000,seconds);
+        puts(packet);
+        int delivered=0;
         if(xEventGroupGetBits(state)&1){
-            esp_http_client_config_t options={.url=cfg.url,.method=HTTP_METHOD_POST,.timeout_ms=4000,.disable_auto_redirect=true};
+            esp_http_client_config_t options={.url=cfg.url,.method=HTTP_METHOD_POST,.timeout_ms=800,.disable_auto_redirect=true};
             esp_http_client_handle_t http=esp_http_client_init(&options);
             if(http){
                 esp_http_client_set_header(http,"Content-Type","application/json");
                 esp_http_client_set_header(http,"X-Key",cfg.key);
-                esp_http_client_set_post_field(http,body,strlen(body));
-                printf("HTTP %d\n",esp_http_client_perform(http)==ESP_OK?esp_http_client_get_status_code(http):-1);
+                esp_http_client_set_post_field(http,packet,strlen(packet));
+                int code=esp_http_client_perform(http)==ESP_OK?esp_http_client_get_status_code(http):-1;
+                delivered=code==200;
+                printf("HTTP %d\n",code);
                 esp_http_client_cleanup(http);
             }
         }
-        xTaskDelayUntil(&began,pdMS_TO_TICKS(10000));
+        acknowledge(delivered);
+        xTaskDelayUntil(&began,pdMS_TO_TICKS(seconds*1000));
     }
 }
 void app_main(void){

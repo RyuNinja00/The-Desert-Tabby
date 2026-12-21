@@ -1,4 +1,4 @@
-# The Desert Tabby 2.2 firmware guide
+# The Desert Tabby 2.6 firmware guide
 
 Start with **one controller and one SHT41 or SHT45**. Use a different node name for each board, even when two boards sit in the same enclosure. For a dry box, try `Box-Inside` and `Room-Air` on the same project. Keep the controllers away from the sensing elements.
 
@@ -25,13 +25,21 @@ Power down before wiring. Connect a compatible breakout's supply to 3V3, ground 
 
 ## Build a file in your browser
 
-1. Start the [logger](README.md) first. For a new project, reserve the name in **+ Tab** or **Sensors → Add sensor** before the first report. Unreserved boards start in project 1. Reuse an existing ID only to continue that same probe's history.
-2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.2-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
-3. Pick your exact controller, sensor and node name. A name starts with a letter or digit and uses up to 32 ASCII letters, digits, underscores or hyphens.
+1. Start the [logger](README.md) first. For a new project, reserve the name in **+ Tab** or **Sensors → Add sensor** before the first report. Unreserved boards start in project 1. Reuse an existing name only to continue that same probe's history.
+2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.6-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
+3. Pick your exact controller, sensor, interval and node name. The default is 2 seconds. The Sensors view can prefill the name via Build firmware. A name starts with a letter or digit and uses up to 32 ASCII letters, digits, underscores or hyphens.
 4. For wireless boards enter the 2.4 GHz SSID, password, the logger's reachable HTTP address such as `http://192.168.1.50:8787`, and the value after `SENSOR_KEY=` in `sensor.env`. Use your own address. Do not enter localhost. The firmware appends `/sample`. Use a password-protected personal network with an 8–63 character password up to 63 UTF-8 bytes. A USB Pico asks for the key in the bridge instead.
 5. Press **Build & download**. The browser combines compiled code for that target with a checked settings block and downloads a single file to this device. Use **Download again** if needed. Transfer it privately to the computer connected to the board. Leaving Firmware or pressing **Clear form** resets the fields and download link.
 
 **Treat a configured Wi-Fi file and programmed board like a password.** Credentials are stored in readable form. Do not put configured images in GitHub, chat, a shared downloads folder or a public flashing service. Delete your downloaded copies after flashing. Build again to change settings. The builder sends no configuration to a compiler. A live installation retrieves the selected neutral template from the logger. Use a trusted copy of the offline page if your LAN is untrusted. The running logger uses HTTP and a shared key, so keep it on a trusted private network.
+
+## Timing and offline behavior
+
+Install the 2.6 collector first. High-repeatability SHT4x reads and CRC checks are used at every interval. The model is an operator label. The firmware checks the serial each cycle to identify probe swaps. A one-second setting increases network and storage use and should be compared with the ten-second baseline for thermal bias.
+
+Wi-Fi firmware stores up to 120 unsuccessful reports in RAM. At two seconds that covers about four minutes of uninterrupted sampling. Each successful request carries a current frame and up to six queued frames. Power loss clears the queue. A full queue drops the oldest entry and increments the drop counter. Blocking connection attempts can extend the interval. Queue recovery cannot reconstruct measurements that never occurred.
+
+For USB, update the bridge first. It stores up to 3,600 received frames per port and endpoint in a private SQLite queue under `~/.desert-tabby/`. It drains oldest first across network failures or bridge restarts. A stopped bridge, unplugged USB cable, changed endpoint or changed port can leave gaps. Frames older than seven days expire. A large queue can delay display of current USB readings. Sensor credentials stay outside the queue.
 
 ## Flash one ESP board
 
@@ -61,7 +69,7 @@ Enter the sensor key at the private prompt. The bridge also accepts the `SENSOR_
 
 ## Confirm the first readings
 
-Allow a minute for startup. Open **Sensors** on the live logger and confirm the node, reported model, board ID and project. Look for ten consecutive readings about ten seconds apart, an advancing graph, and matching timestamps in the project CSV. Compare co-located probes for 30 minutes before placing them inside and outside the enclosure.
+Allow a minute for startup. Open **Sensors** on the live logger and confirm the node, reported model, board ID and project. Look for ten consecutive readings at the configured interval, an advancing graph, and matching timestamps in the project CSV. Compare co-located probes for 30 minutes before placing them inside and outside the enclosure.
 
 | Symptom | What to check |
 | --- | --- |
@@ -93,11 +101,11 @@ python3 test_firmware.py
 
 The sensor test needs a C++17 compiler named g++. The download test needs Playwright and Chromium, as described in [HANDOFF.md](HANDOFF.md). The generator copies the Arduino source to a temporary directory and writes a blank builder header there. It ignores local credentials. Never create a distributed template by compiling a private settings header.
 
-The ESP8266 settings sector starts at `0xFF000`. ESP32 uses a dedicated 4 KiB data partition named `tabby` at `0x190000`. Pico config pages begin at `0x101E0000` in the XIP address space. Reserve these regions in future filesystem and update layouts. The browser verifies the template ID, length and CRC32, then writes a 512-byte profile with magic `TABBY22`, fixed-width fields, pin assignments and a little-endian CRC32 over bytes 0–507. The firmware rejects a damaged profile. CRCs detect corruption and do not authenticate the publisher.
+The ESP8266 settings sector starts at `0xFF000`. ESP32 uses a dedicated 4 KiB data partition named `tabby` at `0x190000`. Pico config pages begin at `0x101E0000` in the XIP address space. Reserve these regions in future filesystem and update layouts. The browser verifies the template ID, length and CRC32, then writes a 512-byte profile with magic `TABBY22`, fixed-width fields, pin assignments, interval in seconds at byte 426 (zero defaults to two) and a little-endian CRC32 over bytes 0–507. The firmware rejects a damaged profile. CRCs detect corruption and do not authenticate the publisher.
 
 ## Verification scope
 
-All targets compiled. Chromium tests inspected both sensor selections on every target, profile fields, checksums and UF2 numbering. Host simulation exercised the Arduino sketch, including broken I²C frames. The USB relay was tested with a virtual serial port. These tests cannot confirm real wiring, crystal selection, flash mode, RF performance, USB behavior or sensor accuracy. Bench-test each physical variant before relying on its data.
+All targets compiled. Chromium tests inspected both sensor selections on every target, profile fields, checksums and UF2 numbering. Host simulation exercised the Arduino sketch, including broken I²C frames. The USB forwarding and queue logic were exercised with synthetic frames and a local HTTP server. These tests cannot confirm real wiring, crystal selection, flash mode, RF performance, USB behavior or sensor accuracy. Bench-test each physical variant before relying on its data.
 
 ## Hardware references
 

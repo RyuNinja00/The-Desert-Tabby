@@ -1,19 +1,21 @@
-"""The Desert Tabby LAN collector. Run in the folder containing index.html."""
+"""The Desert Tabby LAN collector. Serves the dashboard and firmware from its own folder."""
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 from pathlib import Path
 import socket, threading, shutil, collections
-import storage, lab, fieldcheck
-import json, math, os, re, secrets, sqlite3, time
+import storage, lab, fieldcheck, notify
+import json, os, re, secrets, signal, sqlite3, time
 
-KEY = os.environ['SENSOR_KEY'].encode()
+VERSION = '2.7.0'
+ROOT = Path(__file__).resolve().parent
+KEY = os.environ.get('SENSOR_KEY','').encode()
 if len(KEY) < 16:
     raise ValueError('Set SENSOR_KEY to at least 16 characters')
-ADMIN = os.environ.get('ADMIN_KEY',os.environ['SENSOR_KEY']).encode()
+ADMIN = os.environ['ADMIN_KEY'].encode() if 'ADMIN_KEY' in os.environ else KEY
 if len(ADMIN)<16: raise ValueError('Set ADMIN_KEY to at least 16 characters')
 DB = os.environ.get('DB', 'readings.db')
-HTML = Path('index.html').read_bytes()
+HTML = (ROOT/'index.html').read_bytes()
 with closing(sqlite3.connect(DB)) as db:
     db.executescript("""
     pragma journal_mode=WAL;
@@ -46,36 +48,32 @@ def config(db):
 
 
 def change(db, data):
+    """Create or rename a project, or move sensors. Raises before writing anything."""
+    check = storage.check
     state = config(db)
     if data.get('revision') != state['revision']:
-        return 409
+        raise lab.Conflict('Projects were changed in another window. Close this and start again to see the current ones.')
     project = data.get('project')
     action = data.get('action')
-    if action not in ('create', 'rename', 'move'):
-        return 400
-    if action != 'create' and (type(project) is not int or project not in state['projects']):
-        return 400
+    check(action in ('create', 'rename', 'move'))
+    check(action == 'create' or (type(project) is int and project in state['projects']))
     if action in ('create','rename'):
         title = data.get('name')
-        if not isinstance(title,str) or not 1 <= len(title.strip()) <= 36 or not title.isprintable():
-            return 400
+        check(isinstance(title,str) and 1 <= len(title.strip()) <= 36 and title.isprintable(),
+              'Use a project name of 1 to 36 characters.')
         title = title.strip()
         if any(n.casefold()==title.casefold() for k,n in state['projects'].items()
                if action=='create' or k!=project):
-            return 422
+            raise lab.NameTaken('Another project already uses that name. Archived projects keep theirs.')
     sensors = data.get('sensors', [])
-    if not isinstance(sensors,list) or (action=='move' and not sensors) or (action=='rename' and sensors):
-        return 400
-    if any(not isinstance(n,str) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,31}',n) for n in sensors):
-        return 400
-    if action!='create' and ('project',str(project)) in state['archived']: return 409
-    if sensors:
-        for pr,trial in fieldcheck.active(db,now()).items():
-            if pr!=project and set(sensors).intersection(trial['sensors']): return 409
-        for pr,raw in db.execute('select project,details from runs where ended is null'):
-            run=json.loads(raw)
-            if pr!=project and {run['inside'],run['room']}.intersection(sensors): return 409
-        if any(('sensor',n) in state['archived'] for n in sensors): return 409
+    check(isinstance(sensors,list) and (action!='move' or sensors) and (action!='rename' or not sensors))
+    check(all(isinstance(n,str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,31}',n) for n in sensors),
+          'Use letters, digits, dashes and underscores in sensor names.')
+    if action!='create' and ('project',str(project)) in state['archived']:
+        raise lab.Conflict('That project is archived. Restore it first.')
+    lab.busy(db,now(),sensors,keep=project)
+    if any(('sensor',n) in state['archived'] for n in sensors):
+        raise lab.Conflict('That sensor is archived. Restore it first.')
     if action=='create':
         project = db.execute('insert into projects(name) values(?)',(title,)).lastrowid
     elif action=='rename':
@@ -118,9 +116,10 @@ def history(db, start, end, step, current, project=1):
             for order in ('asc', 'desc')]
         if rows:
             out[name] = dict(rows=rows, edges=edges)
-    events = db.execute('select ts,note from events where ts between ? and ? and project=? order by ts,id',
+    events = db.execute('select ts,note,id from events where ts between ? and ? and project=? order by ts,id',
                         (start, end, project)).fetchall()
-    return dict(end=end, start=start, step=step, nodes=out, events=events)
+    return dict(end=end, start=start, step=step, nodes=out,
+                events=[row[:2] for row in events], eventIds=[row[2] for row in events])
 
 
 # Discovery is deliberately limited to compatible devices on this LAN.
@@ -174,7 +173,12 @@ def snapshot(db):
         keep.add(name)
     keys={n:db.execute('select project,sid from samples where id=? order by ts desc,sid desc limit 1',
                        (n,)).fetchone() for n in current}
+    # Ten-minute mean from about an hour ago, looked up by primary key, for the trend on each card.
+    slot=int((stamp-3600)//600)*600
+    earlier={n:db.execute('''select round(st/n,3),round(sh/n,3),round(sa/n,3) from bins
+        where project=? and id=? and width=600 and b=?''',(project,n,slot)).fetchone() for n,(project,_) in keys.items()}
     return dict(now=stamp,checks=fieldcheck.active(db,stamp),nodes=current,boards=visible,**config(db),
+        hourAgo={n:row for n,row in earlier.items() if row},
         recorded={k:v[0] for k,v in keys.items()},sampleIds={k:v[1] for k,v in keys.items()},**lab.brief(db))
 
 
@@ -196,20 +200,32 @@ def publish(db,reason):
 
 
 def monitor():
+    started=now()
     with closing(sqlite3.connect(DB,timeout=10)) as db:
+        watcher=notify.Watcher(db) if notify.URL else None
         while True:
             time.sleep(3)
             try:
                 with writer:
                     before=db.total_changes
                     with db:
-                        storage.watchdog(db,now(),latest(db))
+                        storage.watchdog(db,now(),latest(db),started)
                     if db.total_changes!=before: publish(db,'alerts')
+                if watcher: notify.enqueue(watcher.scan(db,now()))
             except sqlite3.Error as exc:
                 print('Watchdog error',exc,flush=True)
 
 
+DEFAULTS={400:'Check the submitted fields.',404:'Not found.',
+          409:'Something changed since this page loaded. Reopen it and try again.',
+          429:'Another search is running. Try again in a few seconds.',
+          503:'The database is busy or the disk is full. Check free space and the container log.'}
+
+
 class API(BaseHTTPRequestHandler):
+    server_version='DesertTabby/'+VERSION
+    sent=False
+
     def log_request(self,code='-',size='-'):
         # Preserve errors without writing millions of successful sample lines.
         if self.path=='/sample' and code==200: return
@@ -219,16 +235,32 @@ class API(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(20)
 
-    def reply(self, body, kind='application/json'):
-        self.send_response(200)
+    def reply(self, body, kind='application/json', length=None, status=200):
+        """Send a body. Pass length when more bytes follow, or None after an empty or partial body."""
+        self.sent=True
+        self.send_response(status)
         self.send_header('Content-Type', kind)
+        # Without a length a browser saves a download that stopped halfway as if it were complete.
+        if length is not None: self.send_header('Content-Length', str(length))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
         self.end_headers()
         self.wfile.write(body)
 
+    def answer(self, value, status=200):
+        body=json.dumps(value,separators=(',',':')).encode()
+        self.reply(body,length=len(body),status=status)
+
+    def fail(self, status, message=''):
+        """Explain a refusal as JSON, or just hang up if a download is already under way."""
+        self.close_connection=True
+        if self.sent:
+            return self.log_error('Stopped a response midway (%s)', status)
+        self.answer(dict(error=message or DEFAULTS.get(status,'Request refused.')), status)
+
     def stream(self):
+        self.sent=True
         self.send_response(200)
         self.send_header('Content-Type','text/event-stream')
         self.send_header('Cache-Control','no-store')
@@ -254,10 +286,10 @@ class API(BaseHTTPRequestHandler):
         except (OSError,sqlite3.Error): return
 
     def do_POST(self):
-        if self.path not in ('/sample', '/event', '/projects', '/discover','/control','/backup'):
-            return self.send_error(404)
+        if self.path not in ('/sample', '/event', '/projects', '/discover','/control','/backup','/notify'):
+            return self.fail(404)
         if not secrets.compare_digest(self.headers.get('X-Key', '').encode(), KEY if self.path=='/sample' else ADMIN):
-            return self.send_error(403)
+            return self.fail(403,'Wrong key. Use '+('SENSOR_KEY' if self.path=='/sample' else 'ADMIN_KEY')+' from sensor.env.')
         try:
             size = int(self.headers['Content-Length'])
             if not 1 <= size <= (32768 if self.path=="/projects" else 4096):
@@ -267,7 +299,7 @@ class API(BaseHTTPRequestHandler):
                 raise ValueError()
             if self.path == '/discover':
                 if not search_lock.acquire(False):
-                    return self.send_error(429)
+                    return self.fail(429)
                 try:
                     warning = ''
                     try:
@@ -280,68 +312,77 @@ class API(BaseHTTPRequestHandler):
                             if board in found:
                                 device['via']='LAN + reporting'
                             found[board]=device
-                    return self.reply(json.dumps(dict(devices=list(found.values()),warning=warning)).encode())
+                    return self.answer(dict(devices=list(found.values()),warning=warning))
                 finally:
                     search_lock.release()
+            if self.path=='/notify':
+                if not notify.URL: raise lab.Conflict('Add NOTIFY_URL to sensor.env and recreate the container first.')
+                try: notify.send('The Desert Tabby: test','Alerts from your dry boxes will arrive here.')
+                except OSError: return self.fail(502,'The message could not be delivered. Check NOTIFY_URL and internet access.')
+                return self.answer(dict(sent=True))
             if self.path=='/backup':
                 with closing(sqlite3.connect(DB)) as db:
                     return lab.backup(self,db)
-            status,answer=200,{}
+            status,result=200,{}
             with writer,closing(sqlite3.connect(DB,timeout=10)) as db:
                 stamp=now()
                 with db:
                     db.execute('begin immediate')
                     if self.path=='/projects':
-                        result=change(db,data)
-                        if type(result) is int: status=result
-                        else: answer=dict(project=result[0],**result[1])
+                        project,state=change(db,data)
+                        result=dict(project=project,**state)
                     elif self.path=='/event':
-                        note=data['note']
-                        storage.check(isinstance(note,str) and 1<=len(note.strip())<=140)
-                        project=data.get('project',1)
-                        storage.check(type(project) is int and 1<=project<2**63)
+                        note=lab.note(data['note'])
+                        at=lab.moment(data.get('ts',stamp),stamp)
                         if not db.execute('insert into events(ts,note,project) select ?,?,id from projects where id=?',
-                            (stamp,note.strip(),project)).rowcount: status=409
+                            (at,note,lab.whole(data.get('project',1)))).rowcount: status=409
                     elif self.path=='/control':
-                        answer=lab.control(db,data,stamp)
+                        result=lab.control(db,data,stamp)
                     else:
                         status=storage.receive(db,data,self.client_address[0],stamp)
                 if status==200 or self.path=='/sample':
                     publish(db,'replay' if self.path=='/sample' and (data.get('history') or data.get('age_ms',0)>=1000) else self.path[1:])
-            if status!=200: return self.send_error(status)
-            self.reply(json.dumps(answer).encode())
-        except (sqlite3.IntegrityError,lab.Conflict):
-            self.send_error(409)
-        except (sqlite3.Error,OSError):
-            self.send_error(503)
+            if status!=200: return self.fail(status)
+            self.answer(result)
+        except lab.Conflict as exc:
+            self.fail(exc.status,str(exc))
+        except storage.Invalid as exc:
+            self.fail(400,str(exc))
+        except sqlite3.IntegrityError:
+            self.fail(409)
+        except (ConnectionError,TimeoutError):
+            return
+        except (sqlite3.Error,OSError) as exc:
+            self.log_error('Storage error: %s',exc)
+            self.fail(503)
         except (KeyError, TypeError, ValueError, RecursionError,OverflowError):
-            self.send_error(400)
+            self.fail(400)
 
     def do_GET(self):
         url = urlsplit(self.path)
         if re.fullmatch(r'/firmware/(esp8266|esp32(?:c2(?:_26)?|c3|c5|c6|c61)?|pico2?w?)\.json', url.path):
             try:
-                payload = Path(url.path[1:]).read_bytes()
+                payload = (ROOT/url.path[1:]).read_bytes()
             except OSError:
-                return self.send_error(404)
-            return self.reply(payload)
+                return self.fail(404)
+            return self.reply(payload,length=len(payload))
         if url.path == '/':
-            return self.reply(HTML, 'text/html; charset=utf-8')
+            return self.reply(HTML, 'text/html; charset=utf-8', len(HTML))
         if url.path=='/stream': return self.stream()
         if url.path=='/health':
             try:
                 with closing(sqlite3.connect(DB)) as db:
                     db.execute('select version from revision').fetchone()
                     free=shutil.disk_usage(Path(DB).parent).free
-                    return self.reply(json.dumps(dict(version='2.6.1',free=free,bytes=Path(DB).stat().st_size,
-                        separateKeys=ADMIN!=KEY)).encode())
-            except (sqlite3.Error,OSError): return self.send_error(503)
+                    return self.answer(dict(version=VERSION,free=free,bytes=Path(DB).stat().st_size,
+                        separateKeys=ADMIN!=KEY,notify=dict(notify.status,on=bool(notify.URL))))
+            except (sqlite3.Error,OSError): return self.fail(503)
         if url.path not in ('/live','/data','/log.csv','/lab','/bundle.zip','/checks'):
-            return self.send_error(404)
+            return self.fail(404)
         query = parse_qs(url.query)
         span = query.get('seconds', ['3600'])[0]
         if span not in ('900','3600','21600','43200','86400','604800','2592000'):
-            return self.send_error(400)
+            return self.fail(400)
         stamp = now()
         try:
             project = int(query.get('project',[1])[0])
@@ -353,31 +394,32 @@ class API(BaseHTTPRequestHandler):
             if not 0 < end <= stamp:
                 raise ValueError()
         except (ValueError,OverflowError):
-            return self.send_error(400)
+            return self.fail(400)
         start = end-int(span)
         step = 1 if int(span) <= 3600 else int(span)//720
         try:
             with closing(sqlite3.connect(DB)) as db:
                 db.execute('begin')
                 if url.path == '/live':
-                    return self.reply(json.dumps(snapshot(db)).encode())
+                    return self.answer(snapshot(db))
                 if url.path=='/checks':
                     result=fieldcheck.report(db,project,cid,stamp)
-                    if result is None: return self.send_error(404)
-                    return self.reply(json.dumps(result).encode())
+                    if result is None: return self.fail(404)
+                    return self.answer(result)
                 if url.path=='/lab':
-                    return self.reply(json.dumps(lab.report(db,project,stamp,'alerts' in query)).encode())
+                    return self.answer(lab.report(db,project,stamp,'alerts' in query))
                 if url.path=='/bundle.zip':
                     return lab.bundle(self,db,project,start,end)
                 current = latest(db)
                 if url.path == '/log.csv':
                     return self.export(db, current, start, end, project)
                 result = history(db, start, end, step, current, project)
-            self.reply(json.dumps(result, separators=(',',':')).encode())
+            self.answer(result)
         except (ConnectionError, TimeoutError):
             return
-        except sqlite3.Error:
-            self.send_error(503)
+        except (sqlite3.Error,OSError) as exc:
+            self.log_error('Read error: %s',exc)
+            self.fail(503)
 
     def export(self, db, current, start, end, project):
         self.reply(b'time_utc,node,temp_c,rh_percent,absolute_g_m3,rssi_dbm,sample_id,board,serial,sensor,boot,sequence,received_utc\r\n','text/csv')
@@ -393,6 +435,19 @@ class API(BaseHTTPRequestHandler):
         self.wfile.write(block)
 
 
-if __name__ == '__main__':
+def main():
+    httpd=ThreadingHTTPServer((os.getenv('HOST','0.0.0.0'),int(os.getenv('PORT','8787'))), API)
+    # As a container's first process Python ignores SIGTERM unless it is handled, so
+    # `docker stop` used to wait ten seconds and then kill the collector.
+    for name in (signal.SIGTERM,signal.SIGINT):
+        signal.signal(name,lambda *_:threading.Thread(target=httpd.shutdown,daemon=True).start())
     threading.Thread(target=monitor,daemon=True).start()
-    ThreadingHTTPServer((os.getenv('HOST','0.0.0.0'),int(os.getenv('PORT','8787'))), API).serve_forever()
+    if notify.URL: threading.Thread(target=notify.worker,daemon=True).start()
+    print('The Desert Tabby',VERSION,'listening on port',httpd.server_port,flush=True)
+    httpd.serve_forever()
+    # Let a write in progress finish before the process ends.
+    with writer: print('Stopped cleanly',flush=True)
+
+
+if __name__ == '__main__':
+    main()

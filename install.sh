@@ -7,9 +7,10 @@ if docker container inspect the-desert-tabby >/dev/null 2>&1; then
   echo "Existing container found. Follow the README upgrade steps first."
   exit 1
 fi
-for f in server.py fieldcheck.py lab.py storage.py index.html firmware/{esp8266,esp32,esp32c2,esp32c2_26,esp32c3,esp32c5,esp32c6,esp32c61,pico,picow,pico2,pico2w}.json; do
+for f in server.py fieldcheck.py lab.py storage.py notify.py index.html firmware/{esp8266,esp32,esp32c2,esp32c2_26,esp32c3,esp32c5,esp32c6,esp32c61,pico,picow,pico2,pico2w}.json; do
   test -s "$f" || { echo "Missing $f"; exit 1; }
 done
+version=$(sed -n "s/^VERSION = '\(.*\)'$/\1/p" server.py)
 mkdir -p data
 if [ ! -f sensor.env ]; then
   if [ -f data/readings.db ]; then echo "Restore sensor.env before upgrading."; exit 1; fi
@@ -27,17 +28,17 @@ done
 docker run -d --name the-desert-tabby --restart unless-stopped \
   --network host -v "$PWD/data:/data" -v "$PWD/server.py:/app/server.py:ro" \
   -v "$PWD/fieldcheck.py:/app/fieldcheck.py:ro" \
-  -v "$PWD/storage.py:/app/storage.py:ro" -v "$PWD/lab.py:/app/lab.py:ro" \
+  -v "$PWD/storage.py:/app/storage.py:ro" -v "$PWD/lab.py:/app/lab.py:ro" -v "$PWD/notify.py:/app/notify.py:ro" \
   -v "$PWD/index.html:/app/index.html:ro" -v "$PWD/firmware:/app/firmware:ro" -w /app --env-file sensor.env \
   -e DB=/data/readings.db --log-opt max-size=5m --log-opt max-file=2 \
   --health-cmd="python -c 'import urllib.request as u; u.urlopen(\"http://127.0.0.1:8787/health\", timeout=4)'" \
   --health-interval=30s --health-start-period=2m \
   python:3.12-alpine python -Bu server.py
 for attempt in {1..90}; do
-  if docker exec the-desert-tabby python -c 'import urllib.request as u,json
+  if docker exec -e WANT="$version" the-desert-tabby python -c 'import urllib.request as u,json,os
 h=json.load(u.urlopen("http://127.0.0.1:8787/health",timeout=3))
-assert h["version"]=="2.6.1" and h["separateKeys"] and h["free"]>0' 2>/dev/null; then
-    echo "Tabby 2.6.1 ready on port 8787. Run cat sensor.env privately for SENSOR_KEY (boards) and ADMIN_KEY (operator)."
+assert h["version"]==os.environ["WANT"] and h["separateKeys"] and h["free"]>0' 2>/dev/null; then
+    echo "Tabby $version ready on port 8787. Run cat sensor.env privately for SENSOR_KEY (boards) and ADMIN_KEY (operator)."
     exit 0
   fi
   sleep 2

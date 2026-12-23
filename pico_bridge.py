@@ -53,14 +53,21 @@ def deliver(db,endpoint,key,prioritize=True):
     latest=db.execute('select id,ts,body from spool order by id desc limit 1').fetchone()
     if not latest: return False
     index,at,raw=latest if prioritize and now-latest[1]<12 else first[0]
-    item=json.loads(raw)
-    item['age_ms']=max(0,round(1000*(now-at)))
+    try:
+        item=json.loads(raw)
+        item['age_ms']=max(0,round(1000*(now-at)))
+    except (ValueError,TypeError):
+        # Remove only the damaged entry. Left in place it would block every newer reading.
+        print('Skipping an unreadable queued frame',flush=True)
+        with db: db.execute('delete from spool where id=?',(index,))
+        return True
     item['queued']=db.execute('select count(*)-1 from spool').fetchone()[0]
     ids=[index]
     history=[]
     for old_id,old_time,old_raw in first[:6]:
         if old_id>=index: break
-        old=json.loads(old_raw)
+        try: old=json.loads(old_raw)
+        except ValueError: break
         if any(old.get(k)!=item.get(k) for k in ('boot','board','id','sensor')): break
         if not (type(old['seq']) is int and type(item['seq']) is int and old['seq']<item['seq']): break
         elapsed=round((at-old_time)*1000)
@@ -100,7 +107,13 @@ def relay(path,endpoint,key,ready):
                 ready.clear()
         except (OSError,sqlite3.Error,http.client.HTTPException) as exc:
             prioritize=True
-            print('Retaining queued USB frames:',exc,flush=True)
+            hint=' Check SENSOR_KEY, then restart this bridge.' if getattr(exc,'code',0)==403 else ''
+            print('Retaining queued USB frames:',exc,hint,flush=True)
+            time.sleep(2)
+        except (ValueError,KeyError,TypeError) as exc:
+            # This thread must survive. If it ended, readings would queue up unseen.
+            prioritize=not prioritize
+            print('Unexpected problem while forwarding:',repr(exc),flush=True)
             time.sleep(2)
 
 def main():
@@ -111,7 +124,9 @@ def main():
     args=parser.parse_args()
     if not re.fullmatch(r'https?://[A-Za-z0-9.-]+(:[0-9]+)?/?',args.server):
         parser.error('Provide only the server base URL, including http:// or https://')
-    key=os.environ.get('SENSOR_KEY') or getpass.getpass('Desert Tabby sensor key: ')
+    key=(os.environ.get('SENSOR_KEY') or getpass.getpass('Desert Tabby sensor key: ')).strip()
+    if not re.fullmatch('[!-~]{16,96}',key):
+        parser.error('The sensor key must be 16 to 96 printable characters. Copy SENSOR_KEY from sensor.env.')
     endpoint=args.server.rstrip('/')+'/sample'
     folder=Path.home()/'.desert-tabby'
     folder.mkdir(mode=0o700,exist_ok=True)
@@ -133,8 +148,8 @@ def main():
                         ready.set()
                     except (KeyError,ValueError,TypeError):
                         print('Ignored incomplete serial frame',flush=True)
-                    except (urllib.error.URLError,TimeoutError,OSError) as exc:
-                        print('Upload failed:',exc,flush=True)
+                    except sqlite3.Error as exc:
+                        print('Could not queue this frame. Check free disk space:',exc,flush=True)
         except serial.SerialException as exc:
             print('Waiting for USB:',exc,flush=True)
             time.sleep(3)

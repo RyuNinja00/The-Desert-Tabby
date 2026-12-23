@@ -160,8 +160,10 @@ if os.getenv('BROWSER_TEST'):
         click('printRuns')
         assert 'Second seal' in page.evaluate('window.report')
         click('alerts')
+        # Reading an alert keeps the list open so the next one can be read too.
         page.click('button[id^="ack"]')
-        save()
+        page.wait_for_selector('#fields small:text-is("Read")')
+        click('submit')
         click('sensors')
         page.click('[data-config="Inside"]')
         click('hideNode')

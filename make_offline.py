@@ -1,6 +1,27 @@
-"""Build a standalone firmware page with embedded neutral templates and demo data."""
-import html,json,re
+"""Build a standalone firmware page with embedded neutral templates and demo data.
+
+Also refreshes the USB bridge that index.html offers for download, so the two never drift apart.
+"""
+import base64,html,json,re
 from build_images import ROOT,TARGETS
+
+PAGE=ROOT/'index.html'
+BRIDGE=re.compile(r'(id="bridgeDownload" href="data:text/plain;base64,)[^"]*')
+
+def swap(text,old,new):
+    if text.count(old)!=1: raise ValueError(f'Expected exactly one {old!r} in index.html')
+    return text.replace(old,new)
+
+def sync_bridge():
+    page=PAGE.read_text(encoding='utf-8')
+    code=base64.b64encode((ROOT/'pico_bridge.py').read_bytes()).decode()
+    fresh,found=BRIDGE.subn(lambda m:m[1]+code,page)
+    if found!=1: raise ValueError('Bridge download link not found in index.html')
+    if fresh!=page: PAGE.write_text(fresh,encoding='utf-8')
+    return fresh!=page
+
+def version():
+    return re.search(r'The Desert Tabby ([0-9.]+) ·',PAGE.read_text(encoding='utf-8'))[1]
 
 def build():
     images={k:json.loads((ROOT/'firmware'/(k+'.json')).read_text()) for k in TARGETS}
@@ -8,17 +29,18 @@ def build():
         raise ValueError('Rebuild mismatched firmware templates first')
     data=json.dumps(images,separators=(',',':')).replace('<',r'\u003c')
     notices=html.escape((ROOT/'THIRD_PARTY.txt').read_text(encoding='utf-8'))
-    s=(ROOT/'index.html').read_text(encoding='utf-8')
-    s=re.sub('^const demo=location.protocol.*','const demo=true',s,flags=re.M)
+    s=PAGE.read_text(encoding='utf-8')
+    s,found=re.subn('^const demo=location.protocol.*','const demo=true',s,flags=re.M)
+    if found!=1: raise ValueError('Demo switch not found in index.html')
     s=re.sub("^ if\\(location.protocol.*insertAdjacentHTML.*",'',s,flags=re.M)
-    s=s.replace('<script>','<script>window.TabbyImages='+data+';</script>\n<script>',1)
-    s=s.replace('One board, one sensor, one ready-to-flash file.', 'Offline builder · Real firmware downloads · Dashboard readings are simulated.')
-    s=s.replace('← Dashboard','← Demo dashboard')
-    s=s.replace('</footer>','<details><summary>Third-party firmware notices</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+notices+'</pre></details></footer>')
-    s=s.replace('\npoll()\n</script>', '\npoll()\nshowBuilder()\n</script>')
-    assert 'const demo=true' in s and 'showBuilder()\n</script>' in s
-    return s
+    s=swap(s,'<script>','<script>window.TabbyImages='+data+';</script>\n<script>')
+    s=swap(s,'One board, one sensor, one ready-to-flash file.','Offline builder · Real firmware downloads · Dashboard readings are simulated.')
+    s=swap(s,'← Dashboard','← Demo dashboard')
+    s=swap(s,'</footer>','<details><summary>Third-party firmware notices</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+notices+'</pre></details></footer>')
+    return swap(s,'\npoll()\n</script>','\npoll()\nshowBuilder()\n</script>')
 
 if __name__=='__main__':
-    from pathlib import Path
-    Path('The-Desert-Tabby-2.6.1-Firmware.html').write_text(build(),encoding='utf-8')
+    if sync_bridge(): print('Refreshed the USB bridge inside index.html')
+    target=ROOT/f'The-Desert-Tabby-{version()}-Firmware.html'
+    target.write_text(build(),encoding='utf-8')
+    print('Wrote',target.name)

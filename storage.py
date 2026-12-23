@@ -79,11 +79,14 @@ def rows(db,name,project,start,end,step):
         from ("""+' union all '.join(parts)+""") group by cast(first/? as integer) order by 1""",
         (*params,step)).fetchall()
 
-def check(value):
-    if not value: raise ValueError('Invalid value')
+class Invalid(ValueError):
+    """A rejected field. The message is safe to show to the operator."""
+
+def check(value,message='Check the submitted fields.'):
+    if not value: raise Invalid(message)
 
 def numeric(x,lo,hi):
-    check(type(x) in (int,float) and lo<=x<=hi)
+    check(type(x) in (int,float) and lo<=x<=hi,f'Enter a number from {lo:g} to {hi:g}.')
     return x
 
 def absolute(t,h):
@@ -108,7 +111,16 @@ def enabled(db,n,p):
     return not db.execute("""select 1 from archived where (kind='sensor' and name=?) or
                         (kind='project' and name=?)""",(n,str(p))).fetchone()
 
-def watchdog(db,stamp,nodes):
+def humid(db,n,h,limit):
+    # Open above the limit, but close only once humidity is clearly below it. Without this
+    # margin a reading that hovers at the limit opens a new alert every few seconds.
+    if h>limit: return True
+    margin=min(.5,limit*.1)
+    return h>limit-margin and bool(db.execute(
+        "select 1 from alerts where sensor=? and kind='High RH' and closed is null",(n,)).fetchone())
+
+def watchdog(db,stamp,nodes,since=0):
+    # since is when this collector started. Silence while it was not listening is not an outage.
     last_seen={n:v[0] for n,v in nodes.items()}
     for n,t in db.execute('select name,max(ts) from boards group by name'):
         last_seen[n]=max(t,last_seen.get(n,0))
@@ -116,8 +128,9 @@ def watchdog(db,stamp,nodes):
     for n,last in last_seen.items():
         timeout=rules.get(n,35)
         p=owner(db,n,stamp)
-        if stamp-last>timeout and enabled(db,n,p):
-            episode(db,p,n,'Offline',last+timeout,True)
+        heard=max(last,since)
+        if stamp-heard>timeout and enabled(db,n,p):
+            episode(db,p,n,'Offline',heard+timeout,True)
 
 def receive(db,d,ip,stamp):
     n,r=d['id'],d['signal']
@@ -152,8 +165,7 @@ def receive(db,d,ip,stamp):
     other=db.execute('select 1 from boards where name=? and board is not ? and ts>=?',(n,board,stamp-45)).fetchone()
     if other:
         if not board: return 409
-        if board:
-            db.execute('insert or replace into boards values(?,?,?,?,?,?,?)',(board,n,sn,False,ip,r,stamp))
+        db.execute('insert or replace into boards values(?,?,?,?,?,?,?)',(board,n,sn,False,ip,r,stamp))
         episode(db,owner(db,n,stamp),n,'Duplicate name',stamp,True)
         return 409
     previous=db.execute('select ts from boards where board=?',(board,)).fetchone()
@@ -188,7 +200,7 @@ def receive(db,d,ip,stamp):
             for kind in ('Offline','Duplicate name'):
                 episode(db,p,n,kind,stamp,False)
             episode(db,p,n,'Probe fault',stamp,not valid)
-            if valid: episode(db,p,n,'High RH',stamp,high,h)
+            if valid: episode(db,p,n,'High RH',stamp,rule[0] is not None and humid(db,n,h,rule[0]),h)
         elif high or not valid:
             db.execute('insert into alerts(project,sensor,kind,opened,peak,closed) values(?,?,?,?,?,?)',
                       (p,n,'Recovered high RH' if high else 'Recovered fault',ts,h if high else None,stamp))

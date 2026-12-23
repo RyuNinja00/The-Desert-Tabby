@@ -1,4 +1,4 @@
-# The Desert Tabby 2.6.1 · engineering and operations handoff
+# The Desert Tabby 2.7.0 · engineering and operations handoff
 
 ## Start here
 
@@ -22,8 +22,45 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 | 2.4 | Selectable acquisition cadence, RAM replay, USB spool and indexed SQLite summaries. |
 | 2.5 | Provisioning from reservations, separate keys, persistent alerts, diagnostics, reversible archives and backup tooling. |
 | 2.6 | Paired enclosure comparisons, named runs, mass tracking, door recovery and serial-specific adjustment previews. |
+| 2.7 | Status line, card trends, editable notes, phone notifications, themes, °F display, address routing and the fixes below. |
 
 **Compatibility matters.** The `TURTLELOG/2` discovery prefix, `TurtleNode` sketch folder, earlier browser storage keys and original installation paths are intentional. Renaming them without a migration would disconnect older devices, break the sketch layout or reset browser preferences. To upgrade an older container follow the README. No reflash is required for continued logging.
+
+## 2.7.0 reliability and interface pass
+
+Every Python module, the bridge, the dashboard, both firmware sources and the installer were read line by line. The firmware sources, board templates and database schema did not change. A 2.6 database opens as is, and 2.6.1 can still open it afterwards. `notify.py` is a new module, so the container must be recreated to mount it.
+
+**Faults fixed.** test_27.py checks each one, except the bridge key check and its SQLite error message.
+
+| Fault in 2.6.1 | Now |
+| --- | --- |
+| A reading hovering at its limit opened and closed an alert on every crossing. | `storage.humid` closes at 0.5 points below the limit, or 10% of a limit under 5. |
+| Restarting the collector raised Offline for every sensor within three seconds. | `watchdog` measures silence from the later of last contact and collector start. |
+| Replacing the cards between press and release swallowed the click. | `cards()` waits until the pointer is up. |
+| An HTTP error on `/stream` left the page on one-second polling until reload. | A closed EventSource is replaced after five seconds. |
+| Older saved settings without a `rate` produced a zero-delay request loop. | Missing or mistyped settings fall back to defaults. |
+| Lifting a finger cleared the chart readout on phones. | Touch keeps it until a tap elsewhere. |
+| A database error during a CSV download appended an HTML page to the file. | The connection closes instead. Known sizes send Content-Length. |
+| A full temporary disk during ZIP export dropped the connection without an answer. | 503 with a reason. |
+| The bridge's delivery thread could end on a damaged entry or a bad key, and its reader could end on a SQLite error. | The damaged entry alone is skipped, the key is checked at start, and queue errors are reported. |
+| `docker stop` waited ten seconds and killed the process. | SIGTERM finishes the current write and exits. |
+| Malformed `aid`, `cid` or `rid` returned 503. | 400. |
+
+**Contract changes, all additive for boards.**
+
+- Refusals are JSON `{"error": "…"}` with the same status codes. The dashboard shows that text. Raise `lab.Conflict`, `lab.NameTaken` or `storage.check(value, message)` with wording an operator can act on.
+- `server.change` raises instead of returning a status number.
+- `/live` adds `hourAgo`, the ten-minute mean of temperature, RH and absolute humidity from about an hour earlier, read by primary key from `bins`. It is absent when that slot is empty.
+- `/data` adds `eventIds`, parallel to `events`.
+- `/event` accepts an optional past `ts`. `/control` adds `noteEdit`, `noteDelete` and `ackAll`. `ackAll` takes `upto`, the newest alert the operator saw.
+- `/health` adds `notify` with `on`, `ok` and `at`. It never returns the destination. `POST /notify` sends one test message.
+- NOTIFY_URL and NOTIFY_TOKEN come from the environment only. Accepting them over HTTP would let anyone with the operator key aim the server at any address.
+
+**Interface structure.** `condition(n)` is the single source of a sensor's state for cards, tab dots and the status line. `accept(state)` handles both the stream and polling. `send(path, body)` is the only function that posts and owns the operator key. Colors live in CSS variables that the canvas also reads. Values stay in °C until `shown()` or `temp()` draws them. The view is in the address as `#project-1`, `#sensors` or `#firmware`.
+
+**Not tested.** A real Unraid container, physical boards, a real phone, and delivery through the public ntfy or Discord services. Notifications were tested against a local stand-in server, and the installer against a stand-in docker command.
+
+**After editing pico_bridge.py** run `python3 make_offline.py`. It refreshes the copy inside index.html as well as the offline page. test_27.py fails if they differ or if the version numbers disagree.
 
 ## 2.6.1 continuity checks and USB recovery
 
@@ -51,7 +88,9 @@ The server, dashboard, installer and USB bridge changed. The compiled templates 
 | [partitions.csv](partitions.csv) | Custom ESP32 flash map for both toolchains. Keep it in version control. |
 | [build_images.py](build_images.py) | Compile and validate neutral templates under firmware/. |
 | [make_offline.py](make_offline.py) | Bundle the UI, demo, notices and all templates into one local page. |
-| [pico_bridge.py](pico_bridge.py) | Forward serial JSON to a fixed URL with the sensor key. Re-embed its base64 bytes in the index.html bridgeDownload link after edits. |
+| [pico_bridge.py](pico_bridge.py) | Forward serial JSON to a fixed URL with the sensor key. Run make_offline.py after edits to refresh the copy in index.html. |
+| [notify.py](notify.py) | Optional ntfy or Discord messages for alert episodes. Delivery runs in its own thread. |
+| [test_27.py](test_27.py) | 2.7 fault regressions, notes, notifications and interface. Set BROWSER_TEST=1 for the browser part. |
 | [test_sensor.py](test_sensor.py) | Exercise the Arduino sketch on a host with simulated I²C frames. |
 | [test_firmware.py](test_firmware.py) | Inspect downloads from Chromium, verify configuration, exercise bridge uploads and confirm secrets stay out of builder requests. |
 | [install.sh](install.sh) | Creates or reuses the key and data directory. Launches the Docker container on the host network. |
@@ -110,12 +149,14 @@ unset ADMIN_KEY
 bash -n install.sh
 python3 test_migration.py
 python3 test.py
+python3 test_27.py
 ```
 
 For full browser checks in a disposable development environment with Playwright available, run the following.
 
 ```bash
 python3 -m playwright install chromium
+BROWSER_TEST=1 python3 test_27.py
 BROWSER_TEST=1 python3 test_26.py
 BROWSER_TEST=1 python3 test_fieldcheck.py
 FULL_DAY=1 python3 test_fieldcheck.py
@@ -124,7 +165,7 @@ python3 test_usb.py
 python3 test_sensor.py
 python3 test_firmware.py
 python3 make_offline.py
-TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.6.1-Firmware.html" python3 test_firmware.py
+TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.7.0-Firmware.html" python3 test_firmware.py
 BROWSER_TEST=1 python3 test.py
 ```
 
@@ -151,7 +192,8 @@ Default TCP port 8787. Reads are visible to the private network. All POSTs requi
 | GET /health | Collector version, key separation flag, main database file bytes and free bytes. |
 | GET /lab?project=1 | Latest 12 computed run reports, recent profiles and up to 100 episodes, unread first. Add `&alerts=1` to skip run analysis. |
 | GET /bundle.zip | Window CSV files and metadata. Includes overlapping runs and alerts. Requires temporary disk space. |
-| POST /control | Operations `rule`, `ack`, `profile`, `archive`, `start`, `door`, `finish`. UI payloads and integration tests are executable examples. |
+| POST /control | Operations `rule`, `ack`, `ackAll`, `noteEdit`, `noteDelete`, `profile`, `archive`, `start`, `door`, `finish`, `checkStart`, `checkStop`. UI payloads and integration tests are executable examples. |
+| POST /notify | Send an empty object. Delivers one test message to NOTIFY_URL. |
 | POST /backup | Send an empty object for a checked, consistent SQLite snapshot of all projects. |
 
 The history and CSV endpoints accept `project` (default 1), `seconds` (900, 3600, 21600, 43200, 86400, 604800 or 2592000) and optional `end` (Unix time no later than the server clock). Both boundaries are inclusive. Deduplicate by sample_id within the same database when combining adjacent exports.
@@ -217,7 +259,7 @@ A reservation cannot set a board's Wi-Fi, key or server address. A LAN-only devi
 | HTTP 422, 429 or 503 | Respectively check for a duplicate project title, an active discovery request, or a database/storage error. |
 | Cards move but old points remain | Expected. Current ownership and historical ownership are separate. |
 | Edits to HTML have no effect | Verify the mounted file, restart the server and hard-refresh. Recreate the container if its file mounts still point at old files. |
-| Alert appears in only one browser | Check Local RH limits. Set shared thresholds through Sensors → Configure. |
+| Alert appears in only one browser | Check device limits under Alerts. Set shared limits with Set limit on a card. |
 | Firmware verification failed | Use the server, page and neutral templates from the same version. |
 | Replay stalled | Check credentials, duplicate IDs, queue depth and HTTP status before reflashing. |
 

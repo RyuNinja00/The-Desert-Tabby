@@ -41,7 +41,7 @@ with sync_playwright() as pw,concurrent.futures.ThreadPoolExecutor(2) as pool:
     for page in pages:
         page.goto(url)
         page.wait_for_function('!!data&&streamUp')
-        page.select_option('#range','900')
+        page.check('#range input[value="900"]')
         page.wait_for_function('data?.step===1')
         page.evaluate("""()=>{
           window.cardsSeen={};window.graphSeen={};

@@ -79,15 +79,16 @@ if os.getenv('BROWSER_TEST'):
         assert page.evaluate(colored)==0
         page.locator('#legend input').first.click()
         for metric in ('1','3','2'):
-            page.select_option('#metric',metric)
+            page.check(f'#metric input[value="{metric}"]')
             assert page.evaluate(colored)>100
-        page.select_option('#range','43200')
-        page.wait_for_function("document.querySelector('#status').innerText.includes('60 s averages')")
+        page.check('#range input[value="43200"]')
+        page.wait_for_function("document.querySelector('#status').innerText.includes('Averages over 1 min')")
         page.click('#back')
         page.wait_for_function("document.querySelector('#status').innerText.includes('Paused')")
         assert page.locator('#events li').count()==0
         page.click('#follow')
         page.wait_for_selector('#events li')
+        page.click('#alerts')
         page.click('#targets')
         page.select_option('#sensor','Room')
         page.fill('#limit','25')

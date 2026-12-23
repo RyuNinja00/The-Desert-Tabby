@@ -1,5 +1,5 @@
 """Rebuild neutral templates. No network names or private settings are read."""
-import argparse, base64, gzip, json, os, subprocess, shutil, struct, tempfile, zlib
+import argparse, base64, gzip, json, subprocess, shutil, struct, tempfile, zlib
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 ARDUINO={

@@ -1,10 +1,12 @@
-# The Desert Tabby 2.6.1 | Multi-project humidity monitor
+# The Desert Tabby 2.7.0 | Multi-project humidity monitor
 
 Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
 
 **[Download the current project from main](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)** · Use the top-level files. The separate 2.1 demo, zip and old release belong to an earlier version.
 
-**New in 2.6.1** · Use **Sensor check** for a timed continuity report, including sequence gaps, probe faults and recovered data. The updated USB bridge prioritizes recent readings during recovery. Existing 2.6 boards need no reflash.
+**New in 2.7** · A status line tells you at a glance whether every sensor is fine. Cards show the change over the last hour, and limits are set directly on the card. Notes can be backdated, corrected and deleted. Alerts can reach your phone. There is a dark mode, a °F option and a phone layout with the main pages at the bottom of the screen. Several alert, live-update and USB bridge faults are fixed. Existing 2.6 boards need no reflash.
+
+**From 2.6.1** · Use **Sensor check** for a timed continuity report, including sequence gaps, probe faults and recovered data. The USB bridge prioritizes recent readings during recovery.
 
 **Included from 2.6** · Live updates, configurable intervals, outage recovery, shared alerts, backup and restore, calibration profiles, and named enclosure experiments. The monitoring service runs on a private LAN. The single-file firmware builder works offline.
 
@@ -18,20 +20,20 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 
 ## Preview before installing
 
-Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use + Tab for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.6.1-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.7.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
 
 ## Upgrade an existing installation first
 
 1. Identify the container and its folder. Typical names are `the-desert-tabby` and `/mnt/user/appdata/TheDesertTabby`. Older installations may use `turtlelog` and `/mnt/user/appdata/TurtleLog`.
 2. Stop the container with `docker stop the-desert-tabby` using your actual name. Make a separate private copy of the **whole stopped directory**, including `sensor.env`, `data/` with any sidecar files and your previous software. Retain custom Arduino settings separately. Check your backup before proceeding.
-3. Allow extra free space for migration and the SQLite write-ahead log. Test a copy first if the database is large. Copy `server.py`, `fieldcheck.py`, `storage.py`, `lab.py`, `backup.py`, `index.html`, `install.sh` and all of `firmware/` into the original directory. Keep the old sensor key and data. The installer adds a separate operator key. The new dashboard, server modules and templates belong together.
+3. Allow extra free space for migration and the SQLite write-ahead log. Test a copy first if the database is large. Copy `server.py`, `fieldcheck.py`, `storage.py`, `lab.py`, `notify.py`, `backup.py`, `index.html`, `install.sh` and all of `firmware/` into the original directory. Keep the old sensor key and data. The installer adds a separate operator key. The new dashboard, server modules and templates belong together.
 4. After confirming that the stopped container's recordings live on the host, remove only that stopped container and recreate it. Adjust the folder and name as needed.
 
        cd /mnt/user/appdata/TheDesertTabby
        docker rm the-desert-tabby
        bash install.sh
 
-5. Check `/health` for version 2.6.1. Hard-refresh the dashboard, confirm assignments, compare counts on a fixed historic CSV window and verify fresh reports. First startup converts the sample table and creates summaries. Let it finish. Check `docker logs --tail 30 the-desert-tabby` if startup takes longer than the installer waits.
+5. Check `/health` for version 2.7.0. Hard-refresh the dashboard, confirm assignments, compare counts on a fixed historic CSV window and verify fresh reports. First startup converts the sample table and creates summaries. Let it finish. Check `docker logs --tail 30 the-desert-tabby` if startup takes longer than the installer waits.
 6. Older boards keep reporting. For a USB Pico replace pico_bridge.py on its host after stopping the old process. Reuse the port, endpoint and user account so queued data remains available. Update the USB bridge before reflashing a USB Pico. Flash one test board at a time for new timing and replay. Replace any old offline builder too. Reassigning a node never requires reflashing.
 
 **Rollback** requires the matching old software and pre-upgrade data. Stop collection, preserve the entire new installation separately and restore the old stopped copy. Do not run 2.2 against a migrated file. New data collected after your backup stays only in the newer copy.
@@ -62,7 +64,7 @@ Use short wires and a breakout with I²C pull-ups to 3.3 V. Never apply 5 V to t
 
 ## 3. Build and flash each controller
 
-Open **Firmware** on the live dashboard. Choose the controller, sensor, unique node name and sample interval, then fill in the required network settings. To prefill a reserved name, open **Sensors → Build firmware** on its card. Press **Build & download**. Follow the displayed instructions to flash the full ESP binary at address zero or copy the Pico UF2 in BOOTSEL mode. Standard Picos require the USB bridge on a connected host. See [the firmware guide](FIRMWARE.md) for commands, credentials and verification.
+Open **Firmware** on the live dashboard. Choose the controller, sensor, unique node name and sample interval, then fill in the required network settings. To prefill a reserved name, open **Sensors** and press **Build firmware** on its card. Press **Build & download**. Follow the displayed instructions to flash the full ESP binary at address zero or copy the Pico UF2 in BOOTSEL mode. Standard Picos require the USB bridge on a connected host. See [the firmware guide](FIRMWARE.md) for commands, credentials and verification.
 
 Keep Wi-Fi downloads private. They contain the password and sensor key. Delete them after flashing.
 
@@ -79,12 +81,12 @@ Copy `TurtleNode/settings.h.example` to `TurtleNode/settings.h` before opening t
 
 ## Manage projects and sensors
 
-- Use + Tab next to The Desert Tabby. Name the project, choose existing boards or reserve one by node name, review the move, then create it. You can start empty. Project tabs scroll sideways when there are many. Use the gear to rename the selected project.
+- Use ＋ Project beside the project tabs. Name the project, choose existing sensors or reserve a name, review the move, then create it. You can start empty. Tabs scroll sideways when there are many. A red dot on a tab means one of its sensors needs attention. Settings can rename the selected project.
 - Devices have one current project. Unreserved devices first report to the original project even after you rename it. For a new installation, reserve the exact firmware nodeName before powering up a board if you want the first sample in another project.
-- Press Sensors for all monitored boards, including offline and reserved boards. Type a sensor or project name, or filter by project. Click the assignment under a card to move it. Press Sensors again to return. The board appears as waiting until it submits a reading in the new project. A connector failure or power loss does not move past data.
+- Press Sensors for all monitored boards, including offline and reserved boards. Type a sensor or project name, or filter by project. Press **Move** under a card to change its project. Your browser's back button returns to the project. The board appears as waiting until it submits a reading in the new project. A connector failure or power loss does not move past data.
 - Changing the project affects future readings. Earlier samples, notes and exports remain in the original project. It is normal for a moved sensor to appear in that project's history after it has left the live cards. Project filters separate data, not access permissions.
-- Use ADMIN_KEY for project changes, discovery and event logging. It stays in page memory until a reload. Changes on the server are shared between browsers. View settings, local RH limits, and the most recently opened project are local to a browser. Changing a view setting does not change firmware sampling or retention.
-- Gear settings include compact cards, stream verification interval, offline timeout, chart height and the default range. Saving settings returns the chart to the latest time. Changes to the graph metric and window are remembered when switching tabs within the open page.
+- Use ADMIN_KEY for project changes, discovery and notes. It stays in page memory until a reload, and your password manager can fill it in. Changes on the server are shared between browsers. Settings, device limits, and the most recently opened project are local to a browser. Changing a view setting does not change firmware sampling or retention.
+- Settings include light or dark appearance, °C or °F, compact cards, chart height and the default range. The offline timeout and live-data check are under Advanced. °F changes only what is on screen. Exports, calibration offsets and stored readings stay in °C. Saving settings returns the chart to the latest time. Changes to the graph metric and window are remembered when switching tabs within the open page.
 
 ## Find devices
 
@@ -106,11 +108,28 @@ The report compares elapsed time and expected cadence with actual sample counts.
 
 ## Shared alerts, calibration and diagnostics
 
-- Open **Sensors → Configure**. Set an upper RH limit and the offline timeout. The collector evaluates every accepted reading, stores peaks, and checks outages every three seconds, even with the browser closed. First contact starts monitoring. A reservation alone never triggers an offline alert.
-- **Alerts** shows up to 100 episodes, unread first. Acknowledge a warning to mark it read. Recovery closes the episode. Replayed high readings are recorded separately. No email or phone notifications are sent. **Local RH limits** remain available for one browser. A shared RH limit overrides a local one. A saved shared timeout overrides the display timeout.
-- Open **Sensors** to see node name, project, hardware ID, probe serial, sample interval, firmware, uptime, sequence and reported queue depth and drops where supported. A sensor fault stays visible until a good report. Duplicate names require separate firmware names.
-- **Configure → Calibration profile** stores reference minus probe offsets and a note for the reported serial. First compare probes side by side in the same stable air. The adjusted line on the card is a preview. All graphs, reports, alerts and CSV values stay raw. A serial mismatch deactivates the preview. Save zeros to reset. Profiles require a valid serial.
-- **Configure → Archive sensor** hides a card and pauses new alerts. **Settings → Storage & archives** can hide a non-default project, restore items, check free space, forget the operator key or download the database. Archiving keeps all raw records and incoming logging. Finish a run before moving or hiding its probes.
+- Press **Set limit** on a card, or open **Sensors → Alerts & calibration**. Set an upper RH limit and the offline timeout. The collector evaluates every accepted reading, stores peaks, and checks outages every three seconds, even with the browser closed. First contact starts monitoring. A reservation alone never triggers an offline alert.
+- **Alerts** shows up to 100 episodes, unread first. Mark one or all of them as read. A high-humidity alert closes once the reading is 0.5 points below the limit, so hovering at the limit counts as one alert. Replayed high readings are recorded separately. Restarting the collector does not count as a sensor outage. **Alerts → Set device limits** colors cards in one browser without a key. A shared limit overrides a device limit. A saved shared timeout overrides the display timeout.
+- Open **Sensors → Technical details** to see hardware ID, probe serial, sample interval, firmware, uptime, sequence and reported queue depth and drops where supported. A sensor fault stays visible until a good report. Duplicate names require separate firmware names.
+- **Alerts & calibration → Calibration** stores reference minus probe offsets and a note for the reported serial. First compare probes side by side in the same stable air. The adjusted line on the card is a preview. All graphs, reports, alerts and CSV values stay raw. A serial mismatch deactivates the preview. Save zeros to reset. Profiles require a valid serial.
+- **Alerts & calibration → Archive sensor** hides a card and pauses new alerts. **Settings → Backup, storage & archives** can hide a non-default project, restore items, check free space, forget the operator key or download the database. Archiving keeps all raw records and incoming logging. Finish a run before moving or hiding its probes.
+
+### Alerts on your phone
+
+The collector can send a message when a problem starts and another when it clears. This works with [ntfy](https://ntfy.sh), a self-hosted ntfy server, or a Discord webhook. It is off until you add the address yourself.
+
+1. For ntfy, install its app and subscribe to a topic with a long, random name. Anyone who knows the name can read the messages. For Discord, create a webhook in the channel's settings and copy its URL.
+2. Add one line to `sensor.env`, without quotes. A protected ntfy topic also needs `NOTIFY_TOKEN=`.
+
+       NOTIFY_URL=https://ntfy.sh/your-long-random-topic
+
+3. Recreate the container so that it reads the new line. Your recordings stay in `data/`.
+
+       docker stop the-desert-tabby && docker rm the-desert-tabby && bash install.sh
+
+4. Open **Alerts → Send a test message**.
+
+Messages contain the sensor name, project, problem and humidity, and they pass through the service you choose. The same problem on the same sensor sends at most one message every 15 minutes. Failed messages are tried three times, then dropped. The alert itself is always kept in **Alerts**.
 
 ## A repeatable BoxTurtle test
 
@@ -125,8 +144,9 @@ The report compares elapsed time and expected cadence with actual sample counts.
 
 - Moisture trend shows first and last absolute humidity and net change per elapsed hour. Select a period of at least 10 minutes. Interpret in the context of ambient humidity, heating, door events, gaps and desiccant. This does not estimate a physical leak rate.
 - Compare sensors side by side over a stable period with probes co-located. Pick one reference. The suggestions average the difference between matched time-bin means, with at least five matched bins. They do not establish absolute accuracy or modify measurements. Shorter ranges provide finer comparison.
-- For short, informal annotations, use Log event → Sieves added, then Sieves removed. Weigh the same basket with the same tare. Each removal is paired with the most recent unmatched addition in the visible window. The tool reports mass change and elapsed time, without predicting exhaustion.
-- Choose Print / Save PDF to generate a report for the selected project, interval and metric using your browser's print dialog. Check the selected sensors and reference first. Use **Data + events** for a ZIP of raw samples, notes, faults, episodes and overlapping runs. The ZIP uses UTC epoch seconds. CSV and event JSON also download separately.
+- Use **Log event** for notes. Set **When** to record something that already happened. **Edit** beside a note corrects or deletes it.
+- To follow desiccant informally, use Log event → Sieves added, then Sieves removed. Weigh the same basket with the same tare. Each removal is paired with the most recent unmatched addition in the visible window. The tool reports mass change and elapsed time, without predicting exhaustion.
+- Choose Print or save as PDF to generate a report for the selected project, interval and metric using your browser's print dialog. Check the selected sensors and reference first. Use **Everything (ZIP)** for a ZIP of raw samples, notes, faults, episodes and overlapping runs. The ZIP uses UTC epoch seconds. CSV and event JSON also download separately.
 
 ## 4. Run a test
 
@@ -143,7 +163,7 @@ Set the range to 1 hour, select RH and check both Room and BoxTurtle. Use Log ev
 
 SQLite retains raw readings indefinitely. Four boards at two seconds produce 172,800 rows per day. The test database used about 1 GiB for 30 days including indexes and summaries. Budget extra for live writes, backups, migrations and temporary ZIPs. Archiving does not reclaim disk space.
 
-**Online backup** · Use Settings → Storage & archives → Download database with ADMIN_KEY. Store sensor.env and application files separately. For a large database use a stopped folder copy or the Python utility below. Keep snapshots private.
+**Online backup** · Use Settings → Backup, storage & archives → Download backup with ADMIN_KEY. Store sensor.env and application files separately. For a large database use a stopped folder copy or the Python utility below. Keep snapshots private.
 
 **Restore drill** · On a computer with Python 3.10+ and enough space, verify a backup and create a fresh file. Replace the example name with your download.
 

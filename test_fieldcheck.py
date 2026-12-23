@@ -1,6 +1,5 @@
 """Clock-controlled continuity checks. FULL_DAY=1 also ingests four simulated boards for a day."""
 import os, tempfile, sqlite3, json, time, threading
-from pathlib import Path
 from contextlib import closing
 from urllib.request import Request,urlopen
 
@@ -23,7 +22,9 @@ with closing(sqlite3.connect(server.DB)) as db,db:
         else: raise AssertionError('active check was not protected')
     clock=server.now
     server.now=lambda:base+1
-    assert server.change(db,dict(action='create',sensors=['Box'],name='Wine',revision=1))==409
+    try: server.change(db,dict(action="create",sensors=["Box"],name="Wine",revision=1))
+    except lab.Conflict as exc: assert "sensor check" in str(exc)
+    else: raise AssertionError("active check was not protected")
     server.now=clock
     sample(2,0)
     sample(3,2,ok=False)

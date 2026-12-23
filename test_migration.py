@@ -1,4 +1,3 @@
-from pathlib import Path
 import tempfile,os,sqlite3,sys,importlib
 sys.path.insert(0,os.getcwd())
 with tempfile.TemporaryDirectory() as d:

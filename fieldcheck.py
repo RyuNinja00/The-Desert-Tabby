@@ -12,11 +12,11 @@ def active(db, stamp):
 
 
 def start(db, project, spec, duration, now):
-    check(type(duration) is int and duration in (900,3600,21600,86400))
-    check(isinstance(spec,dict) and 1<=len(spec)<=32)
+    check(type(duration) is int and duration in (900,3600,21600,86400),'Choose one of the listed durations.')
+    check(isinstance(spec,dict) and 1<=len(spec)<=32,'Select between 1 and 32 sensors.')
     for name,period in spec.items():
         check(type(period) is int and period in (1,2,5,10))
-        check(owner(db,name,now)==project and enabled(db,name,project))
+        check(owner(db,name,now)==project and enabled(db,name,project),f'{name} is not in this project any more.')
         check(any(db.execute('select 1 from '+table+' where '+col+'=? limit 1',(name,)).fetchone()
                   for table,col in [('owners','sensor'),('boards','name'),('samples','id')]))
     return db.execute('insert into checks(project,started,deadline,spec) values(?,?,?,?)',

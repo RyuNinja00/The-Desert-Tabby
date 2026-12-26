@@ -100,13 +100,13 @@ int main(){
   encodeReading("Node","ABCDEF01","SHT41",-55,0xBEEFBEEF,1,25500,13000,0xffff0000u+2000*i,2);
   acknowledge(0);
  }
- assert(pending==120 && lost==2);
+ assert(direct.pending==120 && direct.lost==2);
  for(unsigned i=0;i<20;i++){
   encodeReading("Node","ABCDEF01","SHT41",-55,0xBEEFBEEF,1,25500,13000,0xffff0000u+2000*(122+i),2);
   puts(packet);
   acknowledge(1);
  }
- assert(!pending && lost==2);
+ assert(!direct.pending && direct.lost==2);
 }
 """)
     subprocess.run(['g++','-std=c++17','-I'+str(root/'TurtleNode'),'queue.cpp','-o','queue'],cwd=d,check=True)

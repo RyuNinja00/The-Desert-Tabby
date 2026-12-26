@@ -49,7 +49,7 @@ for span in [900,3600,21600,43200,86400,604800,2592000]:
     assert hist['end']==end
     assert max(r[9] for r in hist['nodes']['Room']['rows'])==max(float(r.split(b',')[3]) for r in csv[1:] if b',Room,' in r)
 if os.getenv('BROWSER_TEST'):
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import sync_playwright, expect
     from pathlib import Path
     with sync_playwright() as p:
         browser=p.chromium.launch(executable_path=os.environ.get('CHROME'),args=['--no-sandbox'])
@@ -126,12 +126,12 @@ if os.getenv('BROWSER_TEST'):
         assert len(json.load(urlopen(url+'/data'))['events'])==2
         # Demo projects, persistence, sensor manager and display preferences.
         page.click('#sensors')
-        assert page.locator('#manageGrid article').count()==6
+        expect(page.locator('#manageGrid article')).to_have_count(6)
         page.fill('#search','fridge')
-        assert page.locator('#manageGrid article').count()==2
+        expect(page.locator('#manageGrid article')).to_have_count(2)
         page.click('#sensors')
         page.click('[data-project="2"]')
-        assert page.locator('#cards article').count()==2
+        expect(page.locator('#cards article')).to_have_count(2)
         page.click('#newTab')
         page.fill('#name','Workshop')
         page.click('#submit')
@@ -140,7 +140,7 @@ if os.getenv('BROWSER_TEST'):
         page.click('#submit')
         page.click('#submit')
         page.wait_for_selector('[data-project="3"].active')
-        assert page.locator('#cards article').count()==2
+        expect(page.locator('#cards article')).to_have_count(2)
         page.click('#sensors')
         page.click('[data-node="Door"]')
         page.select_option('#destination','2')
@@ -153,9 +153,9 @@ if os.getenv('BROWSER_TEST'):
         page.click('#sensors')
         page.reload()
         page.wait_for_selector('[data-project="3"].active')
-        assert page.locator('#cards article').count()==1
+        expect(page.locator('#cards article')).to_have_count(1)
         page.click('[data-project="2"]')
-        assert page.locator('#cards article').count()==3
+        expect(page.locator('#cards article')).to_have_count(3)
         assert page.evaluate("document.querySelector('canvas').style.height")=='400px'
         page.click('[data-project="1"]')
         for kind,grams in [('Sieves added','170'),('Sieves removed','173')]:
@@ -188,7 +188,7 @@ if os.getenv('BROWSER_TEST'):
         page.fill('#workKey','a'*32)
         page.click('#submit')
         page.wait_for_selector('[data-project="2"].active')
-        assert page.locator('#cards article').count()==2
+        expect(page.locator('#cards article')).to_have_count(2)
         assert page.locator('#cards .warn').count()==2
         assert post('Probe3',18)==200
         assert post('Room',35)==200
@@ -212,7 +212,7 @@ if os.getenv('BROWSER_TEST'):
         page.click('#submit')
         page.wait_for_selector('#tabs button:text("Dry cabinet")')
         page.click('#sensors')
-        assert page.locator('#cards article').count()==1
+        expect(page.locator('#cards article')).to_have_count(1)
         assert 'Probe3' in page.inner_text('#cards')
         page.click('[data-project="1"]')
         page.wait_for_selector('#events li:text("Opened door")')

@@ -1,6 +1,6 @@
-# The Desert Tabby 2.6 firmware guide
+# The Desert Tabby 2.8 firmware guide
 
-Start with **one controller and one SHT41 or SHT45**. Use a different node name for each board, even when two boards sit in the same enclosure. For a dry box, try `Box-Inside` and `Room-Air` on the same project. Keep the controllers away from the sensing elements.
+Choose a direct SHT41 or SHT45 on any supported board, or [one TCA9548A on a WROOM-32](#tca9548a-on-esp32-devkit-v1). Use a different node name for each probe, even when two boards sit in the same enclosure. For a dry box, try `Box-Inside` and `Room-Air` on the same project. Keep the controllers away from the sensing elements.
 
 ## Choose a controller
 
@@ -21,12 +21,38 @@ Pick the exact chip and board revision. Verify the pin labels, flash size, and C
 | pico | Raspberry Pi Pico / H | GP4, pin 6 | GP5, pin 7 | USB bridge |
 | pico2 | Raspberry Pi Pico 2 | GP4, pin 6 | GP5, pin 7 | USB bridge |
 
-Power down before wiring. Connect a compatible breakout's supply to 3V3, ground to GND, then connect SDA and SCL from the table. Check for I²C pull-ups to 3.3 V. Use the pin labels on the breakout. Keep leads short. The selected models use the SHT4x commands at address `0x44`. The model in Sensors is the selection you made in Firmware. It is not auto-detected. A board serving two probes on one bus would need extra hardware or a different address and firmware changes.
+Power down before wiring. Connect a compatible breakout's supply to 3V3, ground to GND, then connect SDA and SCL from the table. Check for I²C pull-ups to 3.3 V. Use the pin labels on the breakout. Keep leads short. The selected models use the SHT4x commands at address `0x44`. The model in Sensors is the selection you made in Firmware. It is not auto-detected. Do not connect multiple 0x44 probes directly to the same bus.
+
+## TCA9548A on ESP32 DevKit V1
+
+Use the **original ESP32-WROOM-32 with 4 MB flash**, one TCA9548A breakout and one to eight SHT41/SHT45 breakouts. Use the browser builder. The manual settings header, C-series, ESP8266 and Pico profiles remain single-probe. The builder supports one multiplexer per controller at a selectable address from 0x70 to 0x77. Do not cascade or parallel extra switches.
+
+1. Upgrade the [logger](README.md#upgrade-an-existing-installation-first) to 2.8 or later. Include the matching dashboard and firmware/esp32.json. Hard-refresh the browser.
+2. Disconnect power. Wire **3V3 → VCC/VIN**, **GND → GND**, **GPIO21 → SDA**, **GPIO22 → SCL** on a compatible 3.3 V switch breakout. With A2/A1/A0 low the address is 0x70. Match the address selectors on your board. Keep RESET high during normal use per the breakout documentation.
+3. For channel n, wire its **SDn → sensor SDA** and **SCn → sensor SCL**. Supply each sensor from 3V3 with common ground. Check for 3.3 V pull-ups on both the upstream bus and each populated branch. Keep leads short. Keep the ESP32 outside the enclosure and seal cable entries.
+4. In **Firmware** choose **ESP32 DevKit V1 · WROOM-32**, enable **Use a TCA9548A multiplexer**, then choose **Wine fridge preset · 6 probes** or fill in individual rows. The preset sets ten-second sampling and replaces all channel rows. It leaves the selected switch address alone. Model labels are manual. Set empty channels to **Off**.
+5. Edit names before flashing. Each name starts with a letter or digit and uses up to 32 letters, digits, dashes or underscores. Reserve all names in the intended project first if you need the first measurements there. Otherwise assign them under **Sensors** after startup. Follow the [network and download steps](#build-a-file-in-your-browser) and [flash once](#flash-one-esp-board) for the entire board.
+
+| Port | Model | Preset name | Suggested location |
+| --- | --- | --- | --- |
+| 0 | SHT41 | Fridge-Upper | Upper shelf |
+| 1 | SHT45 | Fridge-Center | Primary inside reading |
+| 2 | SHT41 | Fridge-Lower | Lower shelf, away from sieves |
+| 3 | SHT45 | Room-Air | Outside, away from board heat |
+| 4 | SHT41 | Fridge-Rear-Upper | In air near the upper blanking plate |
+| 5 | SHT41 | Fridge-Rear-Lower | In air near the lower blanking plate |
+| 6 and 7 | Off | — | Spare |
+
+**Rebuilding from Sensors.** The Build firmware button on a multiplexed probe prefills ports reported by that controller in the same boot. Verify every channel and select the switch address again. The logger does not store network credentials.
+
+**Bench check before sealing.** Put all probes side by side in room air for at least 30 minutes. Verify names, models, channel numbers and distinct serials under Technical details. Record differences. Run Sensor check at the selected interval. With power disconnected, unplug one probe and restart. Only that channel should report a fault. Power down to reconnect and confirm recovery. For an experiment, pair Fridge-Center with Room-Air. Compare against the shelf and rear probes before drawing conclusions about a seal.
+
+If every port faults, check power, address, RESET and the upstream wiring. A stuck-low bus can affect the whole switch. If one port faults, verify the SD/SC pair and pull-ups. If no ports appear, check the server version, Wi-Fi, URL and sensor key. The serial monitor at 115200 shows each sweep and HTTP status. A duplicate name on another board can leave one channel queued even with HTTP 200. Rename the conflicting probe, reflash and allow 45 seconds for old reports to expire.
 
 ## Build a file in your browser
 
 1. Start the [logger](README.md) first. For a new project, reserve the name in **＋ Project** or **Sensors → Add sensor** before the first report. Unreserved boards start in project 1. Reuse an existing name only to continue that same probe's history.
-2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.7.0-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
+2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.8.0-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
 3. Pick your exact controller, sensor, interval and node name. The default is 2 seconds. The Sensors view can prefill the name via Build firmware. A name starts with a letter or digit and uses up to 32 ASCII letters, digits, underscores or hyphens.
 4. For wireless boards enter the 2.4 GHz SSID, password, the logger's reachable HTTP address such as `http://192.168.1.50:8787`, and the value after `SENSOR_KEY=` in `sensor.env`. Use your own address. Do not enter localhost, a Tailscale address or a `.local` name, because boards usually cannot reach those. The page warns about them. The firmware appends `/sample`. Use a password-protected personal network with an 8–63 character password up to 63 UTF-8 bytes. A USB Pico asks for the key in the bridge instead.
 5. Press **Build & download**. The browser combines compiled code for that target with a checked settings block and downloads a single file to this device. Use **Download again** if needed. Transfer it privately to the computer connected to the board. Leaving Firmware or pressing **Clear form** resets the fields and download link.
@@ -35,7 +61,7 @@ Power down before wiring. Connect a compatible breakout's supply to 3V3, ground 
 
 ## Timing and offline behavior
 
-Install the 2.7.0 collector first. The 2.7.0 dashboard and bridge use the same 2.6 firmware templates. No reflash is needed for a board already running 2.6. High-repeatability SHT4x reads and CRC checks are used at every interval. The model is an operator label. The firmware checks the serial each cycle to identify probe swaps. A one-second setting increases network and storage use and should be compared with the ten-second baseline for thermal bias.
+Install the 2.8.0 collector first. The updated ESP32 template also reads existing direct profiles. Other templates are unchanged. No reflash is needed for a board already running 2.6. High-repeatability SHT4x reads and CRC checks are used at every interval. The model is an operator label. The firmware checks the serial each cycle to identify probe swaps. A one-second setting increases network and storage use and should be compared with the ten-second baseline for thermal bias.
 
 Wi-Fi firmware stores up to 120 unsuccessful reports in RAM. At two seconds that covers about four minutes of uninterrupted sampling. Each successful request carries a current frame and up to six queued frames. Power loss clears the queue. A full queue drops the oldest entry and increments the drop counter. Blocking connection attempts can extend the interval. Queue recovery cannot reconstruct measurements that never occurred.
 
@@ -92,7 +118,7 @@ The packaged templates are ready to use. Compilation is only needed after firmwa
 Run in the repository root with the toolchains on PATH. The first command builds a single target. Omit the target option to regenerate all 12. The offline page generator needs all templates.
 
 ```sh
-python3 build_images.py --target esp8266
+python3 build_images.py --target esp32
 python3 build_images.py
 python3 make_offline.py
 python3 test_sensor.py
@@ -101,7 +127,9 @@ python3 test_firmware.py
 
 The sensor test needs a C++17 compiler named g++. The download test needs Playwright and Chromium, as described in [HANDOFF.md](HANDOFF.md). The generator copies the Arduino source to a temporary directory and writes a blank builder header there. It ignores local credentials. Never create a distributed template by compiling a private settings header.
 
-The ESP8266 settings sector starts at `0xFF000`. ESP32 uses a dedicated 4 KiB data partition named `tabby` at `0x190000`. Pico config pages begin at `0x101E0000` in the XIP address space. Reserve these regions in future filesystem and update layouts. The browser verifies the template ID, length and CRC32, then writes a 512-byte profile with magic `TABBY22`, fixed-width fields, pin assignments, interval in seconds at byte 426 (zero defaults to two) and a little-endian CRC32 over bytes 0–507. The firmware rejects a damaged profile. CRCs detect corruption and do not authenticate the publisher.
+The ESP8266 settings sector starts at `0xFF000`. ESP32 uses a dedicated 4 KiB data partition named `tabby` at `0x190000`. Pico config pages begin at `0x101E0000` in the XIP address space. Reserve these regions in future filesystem and update layouts. For direct probes, the browser verifies the template ID, length and CRC32, then writes a 512-byte profile with magic `TABBY22`, fixed-width fields, pin assignments, interval in seconds at byte 426 (zero defaults to two) and a little-endian CRC32 over bytes 0–507. The firmware rejects a damaged profile. CRCs detect corruption and do not authenticate the publisher.
+
+The WROOM-32 multiplexer profile uses magic `TABBYM1` so an old reader rejects it. Byte 427 holds the switch address. Eight records starting at 512 each occupy 34 bytes, one model byte (0, 41 or 45 decimal) followed by a 33-byte NUL-terminated name field. A separate little-endian CRC32 at 784 covers bytes 512–783. The existing settings partition is large enough for both blocks.
 
 ## Verification scope
 

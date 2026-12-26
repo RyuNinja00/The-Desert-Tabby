@@ -1,16 +1,18 @@
-# The Desert Tabby 2.7.0 | Multi-project humidity monitor
+# The Desert Tabby 2.8.0 | Multi-project humidity monitor
 
 Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
 
 **[Download the current project from main](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)** · Use the top-level files. The separate 2.1 demo, zip and old release belong to an earlier version.
 
-**New in 2.7** · A status line tells you at a glance whether every sensor is fine. Cards show the change over the last hour, and limits are set directly on the card. Notes can be backdated, corrected and deleted. Alerts can reach your phone. There is a dark mode, a °F option and a phone layout with the main pages at the bottom of the screen. Several alert, live-update and USB bridge faults are fixed. Existing 2.6 boards need no reflash.
+**New in 2.8** · Connect one TCA9548A to an original ESP32 DevKit V1 (WROOM-32) and log up to eight SHT41 or SHT45 probes. The [six-probe wine fridge preset](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) uses four SHT41s and two SHT45s. Update the logger and dashboard together with the firmware folder before flashing the board. Existing single-probe boards can keep their firmware.
+
+**From 2.7** · A status line tells you at a glance whether every sensor is fine. Cards show the change over the last hour, and limits are set directly on the card. Notes can be backdated, corrected and deleted. Alerts can reach your phone. There is a dark mode, a °F option and a phone layout with the main pages at the bottom of the screen. Several alert, live-update and USB bridge faults are fixed. Existing 2.6 boards need no reflash.
 
 **From 2.6.1** · Use **Sensor check** for a timed continuity report, including sequence gaps, probe faults and recovered data. The USB bridge prioritizes recent readings during recovery.
 
 **Included from 2.6** · Live updates, configurable intervals, outage recovery, shared alerts, backup and restore, calibration profiles, and named enclosure experiments. The monitoring service runs on a private LAN. The single-file firmware builder works offline.
 
-**Firmware** builds a downloadable file for one SHT41 or SHT45 per board. Choose an ESP8266 D1 mini, ESP32 DevKit V1, ESP32-C2/C3/C5/C6/C61, Raspberry Pi Pico or Pico 2. The W variants report over Wi-Fi. Standard Picos require the included USB bridge. All 12 controller profiles compiled and passed browser download checks with both models. Physical board validation is pending.
+**Firmware** builds a downloadable file for a direct SHT41 or SHT45 on every supported board, plus the WROOM-32 multiplexer option. Choose an ESP8266 D1 mini, ESP32 DevKit V1, ESP32-C2/C3/C5/C6/C61, Raspberry Pi Pico or Pico 2. The W variants report over Wi-Fi. Standard Picos require the included USB bridge. All 12 controller profiles compiled and passed browser download checks with both models. Physical board validation is pending.
 
 | Start here | What to do |
 | --- | --- |
@@ -20,7 +22,7 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 
 ## Preview before installing
 
-Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.7.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.8.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
 
 ## Upgrade an existing installation first
 
@@ -33,7 +35,7 @@ Open index.html in a modern browser for simulated sensors, charts and projects. 
        docker rm the-desert-tabby
        bash install.sh
 
-5. Check `/health` for version 2.7.0. Hard-refresh the dashboard, confirm assignments, compare counts on a fixed historic CSV window and verify fresh reports. First startup converts the sample table and creates summaries. Let it finish. Check `docker logs --tail 30 the-desert-tabby` if startup takes longer than the installer waits.
+5. Check `/health` for version 2.8.0. Hard-refresh the dashboard, confirm assignments, compare counts on a fixed historic CSV window and verify fresh reports. First startup converts the sample table and creates summaries. Let it finish. Check `docker logs --tail 30 the-desert-tabby` if startup takes longer than the installer waits.
 6. Older boards keep reporting. For a USB Pico replace pico_bridge.py on its host after stopping the old process. Reuse the port, endpoint and user account so queued data remains available. Update the USB bridge before reflashing a USB Pico. Flash one test board at a time for new timing and replay. Replace any old offline builder too. Reassigning a node never requires reflashing.
 
 **Rollback** requires the matching old software and pre-upgrade data. Stop collection, preserve the entire new installation separately and restore the old stopped copy. Do not run 2.2 against a migrated file. New data collected after your backup stays only in the newer copy.
@@ -49,7 +51,9 @@ Run `cat sensor.env` privately. Use **SENSOR_KEY** only for boards and USB bridg
 
 Only use on a trusted private network. HTTP is unencrypted. The dashboard and CSV are readable by anyone who can reach this port. Project tabs share the same permissions. Restrict port access to trusted devices. Use authenticated TLS at a private reverse proxy for remote browser access, disable stream buffering and isolate device HTTP traffic. Keep the port off the public internet. Keep settings.h, flashed boards and sensor.env private.
 
-## 2. Connect one breakout per board
+## 2. Connect the probes
+
+For multiple probes on a WROOM-32, follow the [multiplexer wiring and setup](FIRMWARE.md#tca9548a-on-esp32-devkit-v1). The D1 mini example below uses one directly connected sensor.
 
 For all board pinouts see [the controller table](FIRMWARE.md#choose-a-controller). Disconnect power. Follow labels on your particular 3.3 V compatible I²C breakout, regardless of pin order.
 
@@ -93,7 +97,7 @@ Copy `TurtleNode/settings.h.example` to `TurtleNode/settings.h` before opening t
 1. Start with a board running the included firmware on the same IPv4 LAN, or a USB Pico with its bridge running. The attached SHT41 or SHT45 is a wired I²C device at 0x44. Wireless controllers answer LAN queries. USB boards appear through recent reports. A bare board, an unpowered sensor, and unrelated firmware cannot answer this protocol.
 2. Open Sensors → Find devices → Search now. The server broadcasts a short discovery query to UDP port 8788 for roughly three seconds. It merges results with authenticated board reports received in the previous 45 seconds. The browser does not need to be on the board's Wi-Fi if it can access the server privately.
 3. Check the board ID, IP, signal and SHT4x serial. A wiring fault still permits detection of the controller. LAN results are unauthenticated hints. Confirm the printed board ID in Serial Monitor. Assigning a result reserves the nodeName for incoming readings. It does not write Wi-Fi credentials, the server address or the sensor key onto hardware. A LAN-only result may be configured for another server.
-4. A duplicate ID warning refers to two different board chips reporting the same nodeName. Give one a unique name and wait 45 seconds. Same-name reports from two current v2 chips are rejected with HTTP 409 while both remain active. If the board is missing, check guest Wi-Fi isolation, separate VLANs, host firewall and firmware. Search only reaches the local broadcast segment. Unraid with several interfaces may send broadcasts over the default route only. A configured device can still report via HTTP.
+4. A duplicate ID warning refers to two board or channel IDs reporting the same nodeName. Give one a unique name and wait 45 seconds. Same-name reports from two current v2 chips are rejected with HTTP 409 while both remain active. If the board is missing, check guest Wi-Fi isolation, separate VLANs, host firewall and firmware. Search only reaches the local broadcast segment. Unraid with several interfaces may send broadcasts over the default route only. A configured device can still report via HTTP.
 5. Firmware responds to same-subnet discovery queries with node name, board ID, sensor serial, health and signal. It never includes the password or key in UDP. Use only on a trusted LAN. The new installer uses Docker host networking for broadcasts. The UI listens on TCP 8787 on the host interfaces. Keep it off the public internet. To use bridge mode instead, replace --network host in install.sh with -p 8787:8787. Recent HTTP check-ins work this way but direct LAN discovery may not.
 
 ## Check the sensors before your first enclosure test

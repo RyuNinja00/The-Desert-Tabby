@@ -57,7 +57,8 @@ def template(name,d):
                 raise ValueError('Unexpected UF2 layout')
     if b'TABBY22' not in raw and not name.startswith('pico'):
         raise ValueError('Missing profile reader')
-    return {'version':'2.6','id':name,'length':len(raw),'crc':zlib.crc32(raw),'data':base64.b64encode(gzip.compress(raw,mtime=0)).decode()}
+    if name=='esp32' and b'TABBYM1' not in raw:raise ValueError('Missing TCA9548A profile reader')
+    return {**({'mux':1} if name=='esp32' else {}),'version':'2.6','id':name,'length':len(raw),'crc':zlib.crc32(raw),'data':base64.b64encode(gzip.compress(raw,mtime=0)).decode()}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

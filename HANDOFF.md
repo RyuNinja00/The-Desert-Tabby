@@ -1,8 +1,8 @@
-# The Desert Tabby 2.7.0 · engineering and operations handoff
+# The Desert Tabby 2.8.0 · engineering and operations handoff
 
 ## Start here
 
-The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each supported board controls one wired SHT41 or SHT45 at 0x44. A local server collects samples even when every browser is closed.
+The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each direct probe uses 0x44. A WROOM-32 can also select up to eight independent 0x44 probes through one TCA9548A. A local server collects samples even when every browser is closed.
 
 Use the top-level files on main for the complete service. Upgrade the collector before changing the bridge or flashing boards. This implementation has been compiled and exercised against synthetic readings in local browsers. Physical boards, deployed Unraid and a long hardware soak remain open verification tasks.
 
@@ -23,8 +23,17 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 | 2.5 | Provisioning from reservations, separate keys, persistent alerts, diagnostics, reversible archives and backup tooling. |
 | 2.6 | Paired enclosure comparisons, named runs, mass tracking, door recovery and serial-specific adjustment previews. |
 | 2.7 | Status line, card trends, editable notes, phone notifications, themes, °F display, address routing and the fixes below. |
+| 2.8 | WROOM-32 TCA9548A profile, independent channel histories and mixed-model wine fridge preset. |
 
 **Compatibility matters.** The `TURTLELOG/2` discovery prefix, `TurtleNode` sketch folder, earlier browser storage keys and original installation paths are intentional. Renaming them without a migration would disconnect older devices, break the sketch layout or reset browser preferences. To upgrade an older container follow the README. No reflash is required for continued logging.
+
+## 2.8.0 multiplexer support
+
+- Update the collector, dashboard and firmware directory together. Rebuild the offline page with `python3 make_offline.py`. The legacy template format version is still 2.6. The ESP32 image also declares `mux: 1`. [Wiring, profile layout and bench checks](FIRMWARE.md#tca9548a-on-esp32-devkit-v1).
+- Each port appends a dash and its channel number to the eight-hex-digit chip ID. Discovery sends one reply per enabled port. The suffix persists in diagnostic and CSV identities. The database schema stays at 26. Names determine history, so keep port assignments stable and document probe swaps.
+- The ESP32 selects exactly one channel, checks the serial and measurement, then deselects all ports. A missing or invalid response produces a fault. A shared bus held low can still block every channel. No switch reset GPIO is required by the software.
+- A single POST /sample carries a channels array with one to eight reports from the same chip and boot. Each uses the existing frame format and its own 120-entry RAM queue, sequence and drop counter. One transaction and receipt time cover the sweep. Sequential reads are separated in time. The compact JSON response `{"accepted":63}` acknowledges ports 0–5 by bit position. A name conflict clears only that port's bit. Malformed batches roll back. Retries use existing board/boot/sequence deduplication.
+- Test on the bench before sealing. Real hardware and Unraid deployment remain unverified.
 
 ## 2.7.0 reliability and interface pass
 
@@ -123,7 +132,7 @@ Keep telemetry.h and settings.h.example in a clean checkout. Exclude personalize
 | Identifier | Meaning | When it changes |
 | --- | --- | --- |
 | `nodeName` / JSON `id` | Logical stream, case-sensitive, 1–32 ASCII letters, digits, underscores or dashes, starting with a letter or digit | Changing firmware settings starts a different stream. Reusing an old name continues its history. |
-| `board` | Controller identifier as eight uppercase hexadecimal digits | Replacing the controller can change it. Duplicate reporting IDs are checked against this value. |
+| `board` | Eight uppercase hexadecimal digits, plus `-0` through `-7` for a multiplexed port | Replacing the controller can change it. Duplicate reporting IDs are checked against this value. |
 | `serial` | SHT4x serial as eight uppercase hexadecimal digits | Replacing the probe changes it. All zeros indicates an unavailable serial in the current UI. |
 
 The current logical name determines a reservation. New raw rows store board, model, boot, sequence and serial when supplied. Migrated records keep unknown fields empty. Controller IDs and serials aid diagnostics. They are not credentials.
@@ -163,9 +172,10 @@ FULL_DAY=1 python3 test_fieldcheck.py
 # Linux only, with pyserial installed
 python3 test_usb.py
 python3 test_sensor.py
+python3 test_mux.py
 python3 test_firmware.py
 python3 make_offline.py
-TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.7.0-Firmware.html" python3 test_firmware.py
+TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.8.0-Firmware.html" python3 test_firmware.py
 BROWSER_TEST=1 python3 test.py
 ```
 
@@ -184,7 +194,7 @@ Default TCP port 8787. Reads are visible to the private network. All POSTs requi
 | `GET /live` | Server time, latest readings, project names, owners, configuration revision, last known boards and the project of each last reading. |
 | `GET /data` | Time window, bucket size, per-node graph rows, raw first and last samples, and event notes. |
 | `GET /log.csv` | Raw readings for all nodes recorded in the project and time window, including series hidden in the UI. UTC timestamps. |
-| `POST /sample` | Valid reading or health-only report. Legacy payloads without board metadata remain accepted for valid readings. |
+| `POST /sample` | Valid reading, health-only report, or a TCA9548A channels array. Legacy payloads without board metadata remain accepted for valid readings. |
 | `POST /event` | A project ID and note with 1–140 trimmed characters. Timestamp supplied by server. |
 | `POST /projects` | Action `create`, `rename` or `move`, with the latest revision. Returns the affected project and updated configuration. |
 | `POST /discover` | Send an empty JSON object. Returns discovered devices, recent reports and a warning if broadcast is unavailable. |
@@ -210,7 +220,7 @@ Example project creation using a sample revision. Read the current revision from
 {"action":"create","name":"Cabinet","sensors":["UpperTray"],"revision":1}
 ```
 
-Project writes run in an immediate transaction. A stale revision returns 409. Reload before retrying so changes from another browser are preserved. Request size limits are 32 KiB for project changes and 4 KiB for the other POSTs.
+Project writes run in an immediate transaction. A stale revision returns 409. Reload before retrying so changes from another browser are preserved. Request size limits are 32 KiB for project changes, 16 KiB for channel batches and 4 KiB for the other POSTs.
 
 ### Time series format
 

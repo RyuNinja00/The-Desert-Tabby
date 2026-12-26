@@ -34,7 +34,7 @@ def build():
     if found!=1: raise ValueError('Demo switch not found in index.html')
     s=re.sub("^ if\\(location.protocol.*insertAdjacentHTML.*",'',s,flags=re.M)
     s=swap(s,'<script>','<script>window.TabbyImages='+data+';</script>\n<script>')
-    s=swap(s,'One board, one sensor, one ready-to-flash file.','Offline builder · Real firmware downloads · Dashboard readings are simulated.')
+    s=swap(s,'Build a file for one sensor or up to eight on an ESP32 DevKit V1.','Offline builder · Real firmware downloads · Dashboard readings are simulated.')
     s=swap(s,'← Dashboard','← Demo dashboard')
     s=swap(s,'</footer>','<details><summary>Third-party firmware notices</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">'+notices+'</pre></details></footer>')
     return swap(s,'\npoll()\n</script>','\npoll()\nshowBuilder()\n</script>')

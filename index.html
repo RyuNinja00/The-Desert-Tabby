@@ -239,6 +239,11 @@ label.pick:hover{background:var(--soft)}
 #builder ol{padding-left:20px;margin:12px 0}#builder li{margin-bottom:7px}
 #fwForm h3:nth-of-type(2),.fwActions{border-top:1px solid var(--line);margin-top:20px;padding-top:18px}
 #fwForm a{display:inline-block}
+#muxRows>div{display:grid;grid-template-columns:36px minmax(88px,1fr) minmax(0,2fr);align-items:center;gap:8px;margin-top:8px}
+#builder #muxRows :is(input,select){min-width:0;margin:0;padding-inline:7px}
+#builder #muxRows label{margin:0}
+#muxRows input:disabled{opacity:.5}
+#muxSummary{font-size:13px}
 #fwStatus{color:var(--accent);font-weight:600}
 #fwHint{color:var(--warn)}
 .command{position:relative;margin:10px 0}
@@ -374,7 +379,7 @@ label.pick:hover{background:var(--soft)}
 </section>
 </div>
 <section id="builder" hidden>
-<div class="row title"><div><h2>Firmware builder</h2><small>One board, one sensor, one ready-to-flash file.</small></div><button id="fwBack">← Dashboard</button></div>
+<div class="row title"><div><h2>Firmware builder</h2><small>Build a file for one sensor or up to eight on an ESP32 DevKit V1.</small></div><button id="fwBack">← Dashboard</button></div>
 <div class="fwLayout">
 <form id="fwForm" class="panel" autocomplete="off" method="dialog">
 <h3><b>1</b> Choose hardware</h3>
@@ -385,12 +390,21 @@ label.pick:hover{background:var(--soft)}
 <optgroup label="Raspberry Pi · Wi-Fi"><option value="picow">Pico W</option><option value="pico2w">Pico 2 W</option></optgroup>
 <optgroup label="Raspberry Pi · USB serial"><option value="pico">Pico</option><option value="pico2">Pico 2</option></optgroup>
 </select></label>
-<label>Sensor<select id="fwSensor"><option>SHT41</option><option>SHT45</option></select></label>
+<label id="singleModel">Sensor<select id="fwSensor"><option>SHT41</option><option>SHT45</option></select></label>
 </div>
 <p class="muted">Match the exact chip printed on your board. ESP profiles use 4 MB flash unless indicated. For C2, verify the crystal frequency. Both sensors use I²C address 0x44.</p>
+<label class="reveal" id="muxToggle" hidden><input id="fwMux" type="checkbox">Use a TCA9548A multiplexer</label>
+<div id="muxSettings" hidden>
+<div class="row"><label>Multiplexer address<select id="muxAddr"></select></label>
+<button type="button" id="muxPreset">Wine fridge preset · 6 probes</button></div>
+<p class="muted">Choose one model and a unique name for each connected port. Leave unused ports off. The preset replaces these rows and sets a 10-second interval.</p>
+<p id="muxAddressHint" hidden>Check the switch address and all channel assignments before rebuilding. Only ports seen during the same boot are prefilled.</p>
+<div id="muxRows"></div>
+<p id="muxSummary" role="status"></p>
+</div>
 <label id="localImage" hidden>Choose <span id="templateName"></span> from the firmware folder<input type="file" id="templateFile" accept=".json"><small>The local dashboard needs access to the matching board file. Use only files from a trusted installation.</small></label>
 <h3><b>2</b> Name and connect it</h3>
-<label>Sensor name<input required maxlength="32" id="fwName" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" placeholder="UpperTray" spellcheck="false" autocapitalize="off"></label>
+<label id="singleName">Sensor name<input required maxlength="32" id="fwName" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" placeholder="UpperTray" spellcheck="false" autocapitalize="off"></label>
 <p class="muted" id="fwOwner"></p>
 <label>Reading interval<select id="fwInterval"><option value="2">Every 2 seconds · normal</option><option value="1">Every second · fast</option><option value="5">Every 5 seconds</option><option value="10">Every 10 seconds · least storage</option></select></label>
 <div id="wifiFields">
@@ -413,13 +427,14 @@ label.pick:hover{background:var(--soft)}
 <section class="panel"><div class="row"><h3><b>3</b> Wire the sensor</h3><span id="fwTransport" class="tag"></span></div>
 <table><thead><tr><th id="fwType">SHT41</th><th id="fwTarget"></th></tr></thead>
 <tbody><tr><td>VCC</td><td>3V3</td></tr><tr><td>GND</td><td>GND</td></tr><tr><td>SDA</td><td id="fwSDA"></td></tr><tr><td>SCL</td><td id="fwSCL"></td></tr></tbody></table>
+<p id="muxWire" hidden>Connect each probe to its matching SDn and SCn pair, 3V3 and GND. Keep the controller outside. Update the logger to 2.8 or later before flashing.</p>
 <p class="muted">Wire with power disconnected. Use a 3.3 V breakout with pull-ups. Check that the listed pins are exposed and free.</p></section>
 <section class="panel"><h3><b>4</b> Flash the board</h3><div id="fwInstructions"></div></section>
 <section class="panel"><h3>Where your settings go</h3><p>This page adds your settings to a ready-made board image, inside your browser. Nothing you type here is sent to the server or the internet.</p>
 <p class="muted">Settings stay in this tab until you clear them or leave the page. Use a trusted network or the offline builder.</p></section>
 </div></div>
 </section>
-<footer>The Desert Tabby 2.7.0 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
+<footer>The Desert Tabby 2.8.0 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
 </main><div id="reportBody"></div>
 <dialog id="entry"><form>
 <h2 id="formtitle">Log event</h2>
@@ -650,8 +665,9 @@ function trend(n,h){
 const signal=r=>r===0?'USB':(r>=-60?'Strong':r>=-70?'Good':r>=-80?'Weak':'Very weak')+' signal'
 const opened=new Set()
 function details(n,b){
- const d=b.diag,rows=[['Sensor',b.sensor||'SHT4x'],['Probe serial',b.serial==='00000000'?'Unavailable':b.serial],['Board',b.board],['Address',b.ip],
+ const d=b.diag,rows=[['Sensor',b.sensor||'SHT4x'],['Probe serial',b.serial==='00000000'?'Unavailable':b.serial],['Board',b.board.split('-')[0]],['Address',b.ip],
   ['Last contact',ageLabel(live.now-b.ts)+' ago']]
+ if(b.board.includes('-'))rows.push(['TCA9548A channel',b.board.split('-')[1]])
  if(b.signal)rows.push(['Wi-Fi signal',b.signal+' dBm'])
  if(d?.fw)rows.push(['Firmware',d.fw],['Interval',d.interval+' s'],['Running for',ageLabel(d.up)],['Reading number',d.seq.toLocaleString()],['Waiting to send',d.queued],['Lost in outages',d.dropped])
  else rows.push(['Firmware','Older version'])
@@ -994,7 +1010,13 @@ function assign(n){
 }
 $('#manageGrid').onclick=e=>{
  const {build,config,node}=e.target.closest('button')?.dataset||{}
- if(build){showBuilder();$('#fwName').value=build;describeBoard()}
+ if(build){
+  const board=boardsOf(build)[0]
+  showBuilder()
+  if(board?.board.includes('-'))prefillMux(board)
+  else $('#fwName').value=build
+  describeBoard()
+ }
  else if(config)configure(config)
  else if(node)assign(node)
 }
@@ -1058,10 +1080,10 @@ function discoverUI(){
    const sensor=d.ok?(d.sensor||'SHT4x')+' · 0x44 · '+(d.serial==='00000000'?'serial unavailable':d.serial):'Sensor not reading · check SDA, SCL and power'
    const status=duplicate?'Two boards share this name · rename one in Firmware':known?'In '+esc(title(owner(d.name))):'Not added yet'
    return '<div class="device"><div class="row"><h3>'+esc(d.name)+'</h3><span class="tag '+(d.ok?'':'warn')+'">'+esc(d.via)+'</span></div>'+
-    '<small>Board · '+esc(d.board)+' · '+esc(d.ip)+' · '+(d.signal===0?'USB':d.signal+' dBm')+'</small><div>'+esc(sensor)+'</div><div class="row"><small>'+status+'</small>'+
+    '<small>Board · '+esc(d.board.replace('-',' · CH '))+' · '+esc(d.ip)+' · '+(d.signal===0?'USB':d.signal+' dBm')+'</small><div>'+esc(sensor)+'</div><div class="row"><small>'+status+'</small>'+
     (duplicate?'':'<button type="button" data-device="'+i+'">'+(known?'Move':'Add')+'</button>')+'</div></div>'
   })
-  form(devices.length===1?'1 board found':devices.length+' boards found','<p>'+esc(warning)+'</p>'+rows.join('')+
+  form(devices.length===1?'1 sensor found':devices.length+' sensors found','<p>'+esc(warning)+'</p>'+rows.join('')+
    '<p class="muted">A board marked LAN answered the search but has not reported here. Check the server address in its firmware. If a board is missing, check its power, Wi-Fi and guest-network isolation.</p>','Done',()=>workflow.close(),null,false,'Device search')
   for(const b of document.querySelectorAll('[data-device]'))b.onclick=()=>assign(devices[b.dataset.device].name)
  },null,true,'Sensors')
@@ -1445,7 +1467,54 @@ const fwBoard=()=>$('#fwBoard').value
 const isUSB=id=>id==='pico'||id==='pico2'
 const isPico=id=>id.startsWith('pico')
 const fwPins=id=>id==='esp32'?[21,22]:[4,5]
-const fwName=()=>$('#fwName').value.trim()
+const usingMux=()=>fwBoard()==='esp32'&&$('#fwMux').checked
+const muxPorts=Array.from({length:8},(_,i)=>i)
+$('#muxAddr').innerHTML=muxPorts.map(i=>'<option value="'+(112+i)+'">0x7'+i+'</option>').join('')
+$('#muxRows').innerHTML=muxPorts.map(i=>
+ '<div><label for="muxModel'+i+'">CH '+i+'</label>'+
+ '<select aria-label="Channel '+i+' model" id="muxModel'+i+'"><option value="0">Off</option><option value="41">SHT41</option><option value="45">SHT45</option></select>'+
+ '<input id="muxName'+i+'" aria-label="Channel '+i+' name" maxlength="32" placeholder="Sensor name" spellcheck="false" autocapitalize="off" disabled></div>').join('')
+function muxChannels(){
+ return muxPorts.map(i=>({i,model:+$('#muxModel'+i).value,name:$('#muxName'+i).value.trim()})).filter(ch=>ch.model)
+}
+const fwName=()=>usingMux()?(muxChannels()[0]?.name||''):$('#fwName').value.trim()
+function prefillMux(board){
+ $('#fwBoard').value='esp32'
+ $('#fwMux').checked=true
+ // The address is not part of LAN discovery. Require an explicit selection on rebuild.
+ $('#muxAddr').selectedIndex=-1
+ if([1,2,5,10].includes(board.diag?.interval))$('#fwInterval').value=String(board.diag.interval)
+ for(const port of live.boards){
+  if(!port.board.startsWith(board.board.slice(0,9))||port.diag?.boot!==board.diag?.boot)continue
+  const i=port.board.slice(-1)
+  $('#muxName'+i).value=port.name
+  if(['SHT41','SHT45'].includes(port.sensor))$('#muxModel'+i).value=port.sensor.slice(-2)
+ }
+}
+function describeMux(){
+ const on=usingMux(),channels=muxChannels()
+ $('#muxToggle').hidden=fwBoard()!=='esp32'
+ $('#muxSettings').hidden=$('#muxWire').hidden=!on
+ $('#muxAddr').required=on
+ $('#muxAddressHint').hidden=!on||!!$('#muxAddr').value
+ $('#singleModel').hidden=$('#singleName').hidden=$('#fwOwner').hidden=on
+ $('#fwName').disabled=$('#fwSensor').disabled=on
+ for(const i of muxPorts)$('#muxName'+i).disabled=!on||!+$('#muxModel'+i).value
+ if(!on)return
+ const known=channels.filter(ch=>!demo&&live&&ids().includes(ch.name)).map(ch=>ch.name)
+ $('#muxSummary').textContent=channels.length+' of 8 ports enabled. '+(known.length?
+   'Already assigned or reserved: '+known.join(', ')+'. Reuse a name only for the same probe.':
+   'Reserve names in your project first, or move the sensors after their first report.')
+}
+$('#muxPreset').onclick=()=>{
+ const names=['Fridge-Upper','Fridge-Center','Fridge-Lower','Room-Air','Fridge-Rear-Upper','Fridge-Rear-Lower']
+ for(const i of muxPorts){
+  $('#muxModel'+i).value=i>=names.length?'0':i===1||i===3?'45':'41'
+  $('#muxName'+i).value=names[i]||''
+ }
+ $('#fwInterval').value='10'
+ resetLink();describeBoard()
+}
 function resetLink(){
  fwEpoch++
  if(firmwareURL)URL.revokeObjectURL(firmwareURL)
@@ -1492,7 +1561,8 @@ function describeBoard(){
  $('#templateName').textContent=id+'.json'
  $('#fwSDA').textContent=id==='esp8266'?'D2 · GPIO4':pico?'GP4 · physical pin 6':'GPIO'+pins[0]
  $('#fwSCL').textContent=id==='esp8266'?'D1 · GPIO5':pico?'GP5 · physical pin 7':'GPIO'+pins[1]
- $('#fwType').textContent=$('#fwSensor').value
+ describeMux()
+ $('#fwType').textContent=usingMux()?'TCA9548A · '+($('#muxAddr').selectedOptions[0]?.textContent||'check address'):$('#fwSensor').value
  $('#fwTarget').textContent=$('#fwBoard').selectedOptions[0].textContent.split(' · ')[0]
  $('#fwTransport').textContent=usb?'USB serial':'Wi-Fi'
  $('#wifiFields').hidden=usb;$('#usbFields').hidden=!usb
@@ -1522,7 +1592,7 @@ function showBuilder(){
 }
 $('#firmwareTab').onclick=$('#fwBack').onclick=showBuilder
 $('#fwForm').oninput=e=>{
- if(e.target.id==='fwBoard')$('#templateFile').value=''
+ if(e.target.id==='fwBoard'){$('#templateFile').value='';$('#fwMux').checked=false}
  resetLink();describeBoard()
 }
 $('#fwClear').onclick=blankFirmware
@@ -1536,13 +1606,26 @@ function crc32(bytes){
  return (~c)>>>0
 }
 function makeProfile(id){
- const cfg=new Uint8Array(512)
+ const mux=usingMux(),channels=mux?muxChannels():[]
+ if(mux&&!channels.length)throw Error('Enable at least one TCA9548A channel.')
+ if(new Set(channels.map(ch=>ch.name)).size!==channels.length)throw Error('Each enabled channel needs a unique name.')
+ const cfg=new Uint8Array(mux?788:512)
  const put=(offset,limit,v,label)=>{
   const encoded=new TextEncoder().encode(v)
   if(encoded.length>limit||v.includes(String.fromCharCode(0))||!encoded.length)throw Error(label+' must contain 1–'+limit+' bytes without NUL.')
   cfg.set(encoded,offset)
  }
- put(0,7,'TABBY22','Version')
+ put(0,7,mux?'TABBYM1':'TABBY22','Version')
+ if(mux){
+  if(!$('#muxAddr').value)throw Error('Select the switch address.')
+  cfg[427]=+$('#muxAddr').value
+  for(const {i,name,model} of channels){
+   if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name))throw Error('CH '+i+' needs a name starting with a letter or digit. Use letters, digits, dashes and underscores only.')
+   cfg[512+i*34]=model
+   put(513+i*34,32,name,'CH '+i)
+  }
+  new DataView(cfg.buffer).setUint32(784,crc32(cfg.subarray(512,784)),true)
+ }
  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(fwName()))throw Error('Use a valid node name.')
  put(8,32,fwName(),'Node name')
  if(!isUSB(id)){
@@ -1556,7 +1639,7 @@ function makeProfile(id){
   if(!/^[!-~]{16,96}$/.test(key))throw Error('Use the sensor key from sensor.env (16–96 printable characters).')
   put(318,96,key,'Sensor key')
  }
- put(415,7,$('#fwSensor').value,'Sensor')
+ put(415,7,mux?'SHT4x':$('#fwSensor').value,'Sensor')
  cfg.set([...fwPins(id),0x44,+$('#fwInterval').value],423)
  new DataView(cfg.buffer).setUint32(508,crc32(cfg.subarray(0,508)),true)
  return cfg
@@ -1598,6 +1681,7 @@ async function assemble(id,cfg){
  const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))
  const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
  if(img.version!=='2.6'||img.id!==id||bytes.length!==img.length||crc32(bytes)!==img.crc)throw Error('Board image verification failed.')
+ if(cfg.length>512&&(id!=='esp32'||img.mux!==1))throw Error('Update firmware/esp32.json to the 2.8 multiplexer build.')
  if(isPico(id))return finishUF2(bytes,cfg)
  const offset=id==='esp8266'?0xff000:0x190000
  if(bytes.length>offset)throw Error('Unexpected flash layout.')
@@ -1610,7 +1694,7 @@ $('#fwForm').onsubmit=async e=>{
  const version=fwEpoch,id=fwBoard(),btn=$('#fwBuild'),status=$('#fwStatus')
  try{
   btn.disabled=true;status.textContent='Building firmware locally…'
-  const name='Tabby-'+id+'-'+fwName()+'-'+$('#fwSensor').value+(isPico(id)?'.uf2':'.bin')
+  const name='Tabby-'+id+'-'+fwName()+'-'+(usingMux()?'TCA9548A':$('#fwSensor').value)+(isPico(id)?'.uf2':'.bin')
   const image=await assemble(id,makeProfile(id))
   if(version!==fwEpoch)return
   firmwareURL=URL.createObjectURL(new Blob([image],{type:'application/octet-stream'}))

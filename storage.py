@@ -132,7 +132,27 @@ def watchdog(db,stamp,nodes,since=0):
         if stamp-heard>timeout and enabled(db,n,p):
             episode(db,p,n,'Offline',heard+timeout,True)
 
-def receive(db,d,ip,stamp):
+def receive_channels(db,channels,ip,stamp):
+    """Store a single sweep in the caller's transaction. Acknowledge by physical port."""
+    check(isinstance(channels,list) and 1<=len(channels)<=8)
+    names=set()
+    ports=set()
+    accepted=0
+    for item in channels:
+        check(isinstance(item,dict))
+        board=item['board']
+        check(re.fullmatch('[A-F0-9]{8}-[0-7]',board))
+        check(board[:8]==channels[0]['board'][:8] and board not in ports)
+        check(item['boot'] is not None and item['boot']==channels[0]['boot'])
+        check(item['id'] not in names and item['sensor'] in ('SHT41','SHT45'))
+        names.add(item['id'])
+        ports.add(board)
+        if receive(db,item,ip,stamp,multiplexed=True)==200:
+            accepted |= 1 << int(board[-1])
+    return {'accepted':accepted}
+
+
+def receive(db,d,ip,stamp,multiplexed=False):
     n,r=d['id'],d['signal']
     check(re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,31}',n))
     check(type(r) is int and -150<=r<=0)
@@ -143,7 +163,7 @@ def receive(db,d,ip,stamp):
     sn=d.get('serial')
     check(type(ok) is bool)
     if board is not None or not ok or boot is not None:
-        check(re.fullmatch('[A-F0-9]{8}',board) and re.fullmatch('[A-F0-9]{8}',sn))
+        check((multiplexed or re.fullmatch('[A-F0-9]{8}',board)) and re.fullmatch('[A-F0-9]{8}',sn))
     else:
         check(sn is None)
     diag={}

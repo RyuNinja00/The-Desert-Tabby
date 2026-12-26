@@ -7,7 +7,7 @@ import socket, threading, shutil, collections
 import storage, lab, fieldcheck, notify
 import json, os, re, secrets, signal, sqlite3, time
 
-VERSION = '2.7.0'
+VERSION = '2.8.0'
 ROOT = Path(__file__).resolve().parent
 KEY = os.environ.get('SENSOR_KEY','').encode()
 if len(KEY) < 16:
@@ -144,7 +144,7 @@ def discover():
                 payload, addr = sock.recvfrom(256)
             except socket.timeout:
                 continue
-            match = re.fullmatch(prefix+r' ([A-Za-z0-9][A-Za-z0-9_-]{0,31}) ([A-F0-9]{8}) ([A-F0-9]{8}) ([01]) (-?[0-9]{1,3})',payload.decode('ascii','replace'))
+            match = re.fullmatch(prefix+r' ([A-Za-z0-9][A-Za-z0-9_-]{0,31}) ([A-F0-9]{8}(?:-[0-7])?) ([A-F0-9]{8}) ([01]) (-?[0-9]{1,3})',payload.decode('ascii','replace'))
             if match:
                 name,board,serial,ok,signal = match.groups()
                 devices[board] = dict(name=name,board=board,serial=serial,ok=ok=='1',
@@ -292,7 +292,8 @@ class API(BaseHTTPRequestHandler):
             return self.fail(403,'Wrong key. Use '+('SENSOR_KEY' if self.path=='/sample' else 'ADMIN_KEY')+' from sensor.env.')
         try:
             size = int(self.headers['Content-Length'])
-            if not 1 <= size <= (32768 if self.path=="/projects" else 4096):
+            limit={'/projects':32768,'/sample':16384}.get(self.path,4096)
+            if not 1 <= size <= limit:
                 raise ValueError()
             data = json.loads(self.rfile.read(size))
             if not isinstance(data,dict):
@@ -324,6 +325,7 @@ class API(BaseHTTPRequestHandler):
                 with closing(sqlite3.connect(DB)) as db:
                     return lab.backup(self,db)
             status,result=200,{}
+            replay=False
             with writer,closing(sqlite3.connect(DB,timeout=10)) as db:
                 stamp=now()
                 with db:
@@ -338,10 +340,16 @@ class API(BaseHTTPRequestHandler):
                             (at,note,lab.whole(data.get('project',1)))).rowcount: status=409
                     elif self.path=='/control':
                         result=lab.control(db,data,stamp)
+                    elif 'channels' in data:
+                        storage.check(set(data)=={'channels'})
+                        result=storage.receive_channels(db,data['channels'],self.client_address[0],stamp)
+                        replay=any(d.get('history') or d.get('age_ms',0)>=1000 for d in data['channels'])
                     else:
+                        storage.check(size<=4096)
                         status=storage.receive(db,data,self.client_address[0],stamp)
+                        replay=data.get('history') or data.get('age_ms',0)>=1000
                 if status==200 or self.path=='/sample':
-                    publish(db,'replay' if self.path=='/sample' and (data.get('history') or data.get('age_ms',0)>=1000) else self.path[1:])
+                    publish(db,'replay' if replay else self.path[1:])
             if status!=200: return self.fail(status)
             self.answer(result)
         except lab.Conflict as exc:

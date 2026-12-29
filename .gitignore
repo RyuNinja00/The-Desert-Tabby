@@ -4,6 +4,7 @@ sensor.env
 .env
 .env.*
 data/
+releases/
 *.db
 *.db-*
 *.sqlite*

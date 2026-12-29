@@ -66,7 +66,7 @@ with sync_playwright() as pw,concurrent.futures.ThreadPoolExecutor(2) as pool:
         with urlopen(Request(url+'/sample',json.dumps(d).encode(),{'X-Key':'x'*32})) as r: assert r.status==200
     pages[0].wait_for_timeout(1200)
     for pg in pages:
-        for label,seen in zip(['Card','Chart (2 frames)'],pg.evaluate('[cardsSeen,graphSeen]')):
+        for label,seen in zip(['Card','Chart (2 frames)'],pg.evaluate('[cardsSeen,graphSeen]'),strict=True):
             elapsed=sorted(seen[k]-t for k,t in times.items() if k in seen)
             print(label,len(elapsed),'ms median/p95/max',*[round(v,1) for v in (statistics.median(elapsed),elapsed[math.ceil(len(elapsed)*.95)-1],max(elapsed))],flush=True)
     b.close()

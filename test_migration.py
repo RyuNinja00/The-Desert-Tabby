@@ -19,4 +19,5 @@ with tempfile.TemporaryDirectory() as d:
     db.commit()
     importlib.reload(server)
    assert server.config(db)['owners']['BT']==2
+ db.close()
  print('v1.1 migration and restart passed')

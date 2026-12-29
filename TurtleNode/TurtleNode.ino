@@ -30,7 +30,7 @@ extern "C" {
   uint32_t lastReply=0;
 #endif
 
-// Builder images store the profile and optional channel table outside executable code.
+// Builder images store the profile outside executable code.
 // The manual Arduino IDE path reads settings.h instead.
 struct alignas(4) Profile {
   char magic[8], name[33], ssid[33], password[64], url[180], key[97], model[8];
@@ -56,36 +56,12 @@ uint32_t profileCRC(const void *data,size_t length){
 
 #if defined(TABBY_BUILDER) && defined(CONFIG_IDF_TARGET_ESP32)
 #define TABBY_MUX
-struct Channel { uint8_t model; char name[33]; };
-struct MuxProfile { Channel channels[8]; uint32_t crc; };
-static_assert(offsetof(MuxProfile,crc)==272,"Invalid channel layout");
-MuxProfile mux={};
 uint8_t muxAddress=0;
 Outbox queues[8]={};
 char channelIds[8][11];
-// One request per sweep, even when replaying all eight queues.
-char sweep[8*(sizeof packet+1)+32];
-
-bool loadChannels(){
-  if(cfg.reserved[1]<0x70||cfg.reserved[1]>0x77||cfg.sda!=21||cfg.scl!=22||cfg.address!=0x44)return false;
-  const esp_partition_t* p=esp_partition_find_first(ESP_PARTITION_TYPE_DATA,ESP_PARTITION_SUBTYPE_ANY,"tabby");
-  if(!p||esp_partition_read(p,sizeof cfg,&mux,sizeof mux)!=ESP_OK||
-     mux.crc!=profileCRC(&mux,offsetof(MuxProfile,crc)))return false;
-  unsigned active=0;
-  for(unsigned i=0;i<8;i++){
-    const Channel &ch=mux.channels[i];
-    if(!ch.model)continue;
-    if(ch.model!=41&&ch.model!=45)return false;
-    if(!ch.name[0]||ch.name[32]||ch.name[0]=='-'||ch.name[0]=='_'||
-       strspn(ch.name,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")!=strlen(ch.name))return false;
-    for(unsigned j=0;j<i;j++)
-      if(mux.channels[j].model&&!strcmp(ch.name,mux.channels[j].name))return false;
-    active++;
-  }
-  if(!active)return false;
-  muxAddress=cfg.reserved[1];
-  return true;
-}
+// Physical ports own the transport queues. Each queued reading carries its own
+// serial, so recovery still works after a probe moves or is replaced.
+char sweep[8*(sizeof packet+1)+80];
 
 bool switchChannels(uint8_t mask){
   Wire.beginTransmission(muxAddress);
@@ -107,7 +83,11 @@ bool loadProfile(){
   if(cfg.crc!=profileCRC(&cfg,offsetof(Profile,crc))||!cfg.name[0]||
      cfg.name[32]||cfg.ssid[32]||cfg.password[63]||cfg.url[179]||cfg.key[96]||cfg.model[7])return false;
 #ifdef TABBY_MUX
-  if(!memcmp(cfg.magic,"TABBYM1",8))return loadChannels();
+  if(!memcmp(cfg.magic,"TABBYA1",8)){
+    if(cfg.reserved[1]<0x70||cfg.reserved[1]>0x77||cfg.sda!=21||cfg.scl!=22||cfg.address!=0x44)return false;
+    muxAddress=cfg.reserved[1];
+    return true;
+  }
 #endif
   return !memcmp(cfg.magic,"TABBY22",8);
 #else
@@ -155,25 +135,29 @@ bool readWords(uint8_t cmd,uint16_t &a,uint16_t &b){
 
 #ifdef TABBY_MUX
 void sampleMux(uint32_t start,unsigned seconds,int signal){
-  strcpy(sweep,"{\"channels\":[");
+  unsigned errors=0;
+  snprintf(sweep,sizeof sweep,"{\"mux\":%u,\"channels\":[",(unsigned)muxAddress);
   size_t pos=strlen(sweep);
   bool first=true;
   for(unsigned i=0;i<8;i++){
-    const Channel &ch=mux.channels[i];
-    if(!ch.model)continue;
     uint16_t a=0,b=0;
     uint32_t sn=0;
     // A failed select must never attribute the previous probe to this channel.
-    bool valid=switchChannels(1u<<i)&&readWords(0x89,a,b);
+    bool selected=switchChannels(1u<<i);
+    if(!selected)errors|=1u<<i;
+    bool valid=selected&&readWords(0x89,a,b);
     if(valid){
       sn=(uint32_t(a)<<16)|b;
-      valid=readWords(0xfd,a,b);
+      valid=sn!=0&&readWords(0xfd,a,b);
       // An out-of-range probe must not cause the logger to reject the entire sweep.
       float temperature=-45+175.0f*a/65535;
       valid=valid&&temperature>=-40&&temperature<=125;
     }
-    if(!switchChannels(0))valid=false;
-    encodeFor(&queues[i],"2.8",ch.name,channelIds[i],ch.model==41?"SHT41":"SHT45",
+    if(!switchChannels(0)){errors|=1u<<i;valid=false;}
+    // Zero serial is an empty/unreadable port. It still transports any backlog.
+    char id[13];
+    snprintf(id,sizeof id,"SHT-%08X",(unsigned)sn);
+    encodeFor(&queues[i],"2.9",id,channelIds[i],"SHT4x",
               signal,sn,valid,a,b,start,seconds);
     if(!first)sweep[pos++]=',';
     first=false;
@@ -181,7 +165,7 @@ void sampleMux(uint32_t start,unsigned seconds,int signal){
     memcpy(sweep+pos,packet,length);
     pos+=length;
   }
-  strcpy(sweep+pos,"]}");
+  snprintf(sweep+pos,sizeof sweep-pos,"],\"errors\":%u}",errors);
 }
 #endif
 
@@ -221,9 +205,11 @@ void discover(){
 #ifdef TABBY_MUX
   if(muxAddress){
     for(unsigned i=0;i<8;i++){
-      if(!mux.channels[i].model)continue;
       const Reading &r=queues[i].current;
-      sendDiscovery(peer,port,query+len,mux.channels[i].name,channelIds[i],r.serial,r.ok);
+      if(!r.serial)continue;
+      char id[13];
+      snprintf(id,sizeof id,"SHT-%08X",(unsigned)r.serial);
+      sendDiscovery(peer,port,query+len,id,channelIds[i],r.serial,r.ok);
     }
     return;
   }
@@ -327,7 +313,7 @@ void loop(){
 #ifdef TABBY_MUX
   if(muxAddress){
     for(unsigned i=0;i<8;i++)
-      if(mux.channels[i].model)acknowledgeFor(&queues[i],accepted&(1u<<i));
+      acknowledgeFor(&queues[i],accepted&(1u<<i));
   }else
 #endif
   acknowledge(accepted);

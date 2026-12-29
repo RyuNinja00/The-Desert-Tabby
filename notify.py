@@ -74,6 +74,7 @@ class Watcher:
 
     def scan(self, db, stamp):
         messages = []
+        labels = dict(db.execute('select sensor,label from identities'))
         for aid, sensor, kind, opened, peak, project, limit in db.execute('''
                 select a.aid,a.sensor,a.kind,a.opened,a.peak,p.name,r.limit_rh from alerts a
                 left join projects p on p.id=a.project left join rules r on r.sensor=a.sensor
@@ -88,14 +89,14 @@ class Watcher:
                     'Offline': 'No readings are arriving. Check power, Wi-Fi or the USB bridge.',
                     'Probe fault': 'The board is online but its sensor is not answering. Check the wiring.',
                     'Duplicate name': 'Two boards are using this name. Rename one of them.'}.get(kind, kind)
-            messages.append((f'{sensor}: {kind}', f'{text} ({project})'))
+            messages.append((f'{labels.get(sensor,sensor)}: {kind}', f'{text} ({project})'))
         for aid, (sensor, kind, opened, project) in list(self.open.items()):
             row = db.execute('select closed from alerts where aid=?', (aid,)).fetchone()
             if row and row[0] is None:
                 continue
             del self.open[aid]
             if row:
-                messages.append((f'{sensor}: cleared', f'{kind} ended after {duration(row[0]-opened)}. ({project})'))
+                messages.append((f'{labels.get(sensor,sensor)}: cleared', f'{kind} ended after {duration(row[0]-opened)}. ({project})'))
         return messages
 
 

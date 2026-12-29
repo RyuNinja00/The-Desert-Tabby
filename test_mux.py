@@ -12,15 +12,11 @@ import server
 
 # Supply TEST_MUX_PROFILE from test_firmware.py's TEST_EXPORT folder to check browser bytes.
 def preset():
-    b=bytearray(788)
-    b[:7]=b'TABBYM1'
-    b[8:12]=b'Test'
+    b=bytearray(512)
+    b[:7]=b'TABBYA1'
+    b[8:12]=b'Auto'
     b[423:428]=bytes([21,22,68,10,112])
-    for i,model in enumerate([41,45,41,45,41,41]):
-        off=512+34*i
-        b[off:off+3]=bytes([model,65+i,0])
-    for start,end in [(0,508),(512,784)]:
-        struct.pack_into('<I',b,end,zlib.crc32(b[start:end]))
+    struct.pack_into('<I',b,508,zlib.crc32(b[:508]))
     return b
 
 for f in ['TurtleNode.ino','telemetry.h']:
@@ -41,7 +37,7 @@ using String=std::string;
 using IPAddress=uint32_t;
 using esp_partition_t=int;
 enum { ESP_OK, ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_ANY, WIFI_STA, WL_CONNECTED };
-unsigned char flash[788];
+unsigned char flash[512];
 int partition;
 int *esp_partition_find_first(int,int,const char*){return &partition;}
 int esp_partition_read(const int*,int off,void *dest,size_t len){
@@ -59,7 +55,7 @@ struct {
  int RSSI(){return -52;} int localIP(){return 1;} int subnetMask(){return -1;}
 } WiFi;
 struct WiFiClient {};
-int response=200,mask=63;
+int response=200,mask=255;
 struct HTTPClient {
  bool begin(WiFiClient&,String){return true;}
  void setTimeout(int){} void setConnectTimeout(int){}
@@ -76,7 +72,7 @@ struct WiFiUDP {
  int remoteIP(){return 1;} int remotePort(){return 999;}
  bool beginPacket(int,int){return true;}
  int replies=0;
- void write(const uint8_t *data,int){assert(strstr((char*)data,("ABCDEF12-"+std::to_string(replies++)).c_str()));}
+ void write(const uint8_t *data,int){assert(strstr((char*)data,"SHT-"));replies++;}
  void endPacket(){}
 };
 """)
@@ -84,6 +80,7 @@ struct WiFiUDP {
 uint8_t checksum(const uint8_t*);
 struct WireBus {
  int target,command,selected=0,idx,failedSelect=-1,missing=-1,outlier=-1;
+ int probes[256]={};
  uint8_t frame[6];
  void begin(int sda,int scl){assert(sda==21&&scl==22);}
  void setClock(unsigned speed){assert(speed==100000);}
@@ -97,12 +94,12 @@ struct WireBus {
    selected=command;return 0;
   }
   assert(target==0x44&&selected&&(command==0x89||command==0xfd));
-  return selected==missing;
+  return selected==missing || !probes[selected];
  }
  int requestFrom(int addr,int n){
   assert(addr==0x44&&n==6);idx=0;
-  frame[0]=command==0x89?1:selected==outlier?255:90;frame[1]=selected;frame[2]=checksum(frame);
-  frame[3]=70;frame[4]=selected;frame[5]=checksum(frame+3);return n;
+  frame[0]=command==0x89?1:selected==outlier?255:90;frame[1]=probes[selected];frame[2]=checksum(frame);
+  frame[3]=70;frame[4]=probes[selected];frame[5]=checksum(frame+3);return n;
  }
  int read(){return frame[idx++];}
 } Wire;
@@ -111,29 +108,32 @@ struct WireBus {
 #include "TurtleNode.ino"
 int main(){
  assert(fread(flash,1,sizeof flash,stdin)==sizeof flash);
- flash[527]^=1;assert(!loadProfile());flash[527]^=1;
  flash[427]^=1;assert(!loadProfile());flash[427]^=1;
  assert(loadProfile());setup();
+ for(int i=0;i<6;i++)Wire.probes[1<<i]=i+1;
  Wire.failedSelect=4;Wire.missing=16;loop();
- assert(!Wire.selected&&listener.replies==6);
+ assert(!Wire.selected&&listener.replies==4);
  Wire.failedSelect=Wire.missing=-1;
  response=503;loop();
- response=200;mask=61;loop();
- mask=63;loop();Wire.outlier=32;loop();
- for(int i=0;i<6;i++)assert(!queues[i].pending);
+ // During an outage move the first probe to CH 7 and put a new one on CH 0.
+ Wire.probes[128]=1;Wire.probes[1]=7;
+ response=200;loop();Wire.outlier=32;loop();
+ Wire.outlier=-1;Wire.probes[128]=0;loop();
+ for(int i=0;i<8;i++)assert(!queues[i].pending);
 }
 """)
-subprocess.run(['g++','-std=c++17','-I.','main.cpp','-o','probe'],cwd=d,check=True)
+compiler=os.environ.get('CXX','g++')
+exe='probe.exe' if os.name=='nt' else 'probe'
+subprocess.run([compiler]+(['c++'] if Path(compiler).stem=='zig' else [])+
+               ['-std=c++17','-I.','main.cpp','-o',exe],cwd=d,check=True)
 cfg=Path(os.environ['TEST_MUX_PROFILE']).read_bytes() if os.getenv('TEST_MUX_PROFILE') else preset()
-reports=[json.loads(line) for line in subprocess.check_output([str(d/'probe')],input=cfg,timeout=5).splitlines()]
+reports=[json.loads(line) for line in subprocess.check_output([str(d/exe)],input=cfg,timeout=8).splitlines()]
 first=reports[0]['channels']
-assert [r['ok'] for r in reports[4]['channels']]==[True]*5+[False]
-assert len(first)==6 and [r['ok'] for r in first]==[True,True,False,True,False,True]
-assert [r['sensor'] for r in first]==['SHT41','SHT45']*2+['SHT41']*2
-assert len({r['serial'] for r in first if r['ok']})==4
-assert all(r['history'][0][0]==2 and 10000<=r['history'][0][1]<10005 for r in reports[2]['channels'])
-assert [r['queued'] for r in reports[3]['channels']]==[0,2,0,0,0,0]
-print('Profile integrity, channel isolation, discovery, sensor faults, outage and partial ACK passed')
+assert reports[0]['errors']==4 and len(first)==8
+assert [r['ok'] for r in first]==[True,True,False,True,False,True,False,False]
+assert reports[2]['channels'][0]['history'][0][4]==first[0]['serial']==reports[2]['channels'][7]['serial']
+assert not reports[3]['channels'][5]['ok']
+print('Profile, one-hot selection, missing and failed channels, discovery and replay passed')
 
 http=server.ThreadingHTTPServer(('127.0.0.1',0),server.API)
 url='http://127.0.0.1:%d'%http.server_port
@@ -146,28 +146,23 @@ def post(body,status=200):
     assert res.status==status,res.status
     return json.load(res).get('accepted')
 
-assert post(reports[0])==63
+assert post(reports[0])==255
 live=json.load(urlopen(url+'/live'))
-assert len(live['boards'])==6 and len(live['nodes'])==4
-assert post(reports[2])==post(reports[2])==63
-assert post(reports[3])==63
+assert len(live['boards'])==len(live['nodes'])==4
+assert post(reports[2])==post(reports[2])==255
+assert post(reports[3])==255
 live=json.load(urlopen(url+'/live'))
-assert len(live['nodes'])==6 and all(b['ok'] for b in live['boards'])
+assert len(live['nodes'])==7 and len(live['boards'])==7
+name=first[0]['id']
+b=next(b for b in live['boards'] if b['name']==name)
+assert b['diag']['port']==7 and not b['missing']
+assert post(reports[4])==255
+live=json.load(urlopen(url+'/live'))
+assert next(b for b in live['boards'] if b['name']==name)['missing']
 with sqlite3.connect(server.DB) as db:
-    assert db.execute('select count(*) from samples').fetchone()[0]==22
-    assert db.execute('select count(*) from faults').fetchone()[0]==2
-    assert db.execute('select count(distinct board) from samples where seq=4').fetchone()[0]==6
-    assert db.execute('select count(distinct ts) from samples where seq=4').fetchone()[0]==1
-    for bad in [dict(board='FFFFFFFF-4'),dict(board='ABCDEF12-8'),dict(id=first[0]['id']),dict(sensor="bad")]:
-        items=reports[4]['channels']
-        post(dict(channels=items[:-1]+[{**items[-1],**bad}]),400)
-    assert db.execute('select count(*) from samples where seq=5').fetchone()[0]==0
-# A second controller conflicts on only port 1. Seven other ports still commit full backlogs.
-batch=[dict(first[0],id='Other'+str(i),board='BCDE1234-'+str(i),seq=7,
-            history=[[j,10000*(7-j),22.125,24.125,'12345678',True] for j in range(1,7)]) for i in range(8)]
-batch[1]['id']=first[1]['id']
-assert len(json.dumps(dict(channels=batch)))>4096
-assert post(dict(channels=batch))==253
-assert post(dict(channels=[dict(batch[7],seq=8,history=[])]))==128
+    assert list(db.execute('select seq from samples where id=? order by seq',(name,)))==[(1,),(2,),(3,),(4,)]
+    assert db.execute('select count(*) from faults').fetchone()[0]==1
+    assert db.execute('select count(*) from samples where serial="00000000"').fetchone()[0]==0
+db.close()
 http.shutdown()
-print('Mixed-model collection, replay, deduplication, atomic rollback, 8 ports and conflict isolation passed')
+print('Real sketch to HTTP collector passed, including swapped probe history and disconnect')

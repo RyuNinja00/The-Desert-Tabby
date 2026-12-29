@@ -19,6 +19,8 @@ def compile_target(name,d):
         (sketch/'settings.h').write_text('#define TABBY_BUILDER 1\n')
         if name.startswith('esp32'):
             shutil.copy(ROOT/'partitions.csv',sketch)
+            # The ESP32 Windows export hook copies partitions.csv here even with --output-dir.
+            (sketch/'build'/ARDUINO[name].replace(':','.')).mkdir(parents=True)
         subprocess.run(['arduino-cli','compile','-j','3','--fqbn',ARDUINO[name],
                         '--output-dir',str(d/'out'),str(sketch)],check=True)
     else:
@@ -57,8 +59,8 @@ def template(name,d):
                 raise ValueError('Unexpected UF2 layout')
     if b'TABBY22' not in raw and not name.startswith('pico'):
         raise ValueError('Missing profile reader')
-    if name=='esp32' and b'TABBYM1' not in raw:raise ValueError('Missing TCA9548A profile reader')
-    return {**({'mux':1} if name=='esp32' else {}),'version':'2.6','id':name,'length':len(raw),'crc':zlib.crc32(raw),'data':base64.b64encode(gzip.compress(raw,mtime=0)).decode()}
+    if name=='esp32' and b'TABBYA1' not in raw:raise ValueError('Missing TCA9548A profile reader')
+    return {**({'mux':2} if name=='esp32' else {}),'version':'2.6','id':name,'length':len(raw),'crc':zlib.crc32(raw),'data':base64.b64encode(gzip.compress(raw,mtime=0)).decode()}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -72,7 +74,7 @@ def main():
             d=(args.from_builds if args.from_builds else Path(tmp))/name
             if not args.from_builds:compile_target(name,d)
             img=template(name,d)
-            (folder/(name+'.json')).write_text(json.dumps(img,separators=(',',':'))+'\n')
+            (folder/(name+'.json')).write_text(json.dumps(img,separators=(',',':'))+'\n',newline='\n')
             print(name,img['length'])
 
 if __name__=='__main__':main()

@@ -295,6 +295,21 @@ footer{padding:8px 0 32px;font-size:12.5px;color:var(--muted);line-height:1.5}
 #manageTools select,#manageTools button{min-height:38px}
 #manageTools #discover{display:inline-flex;align-items:center;gap:7px;justify-content:center}
 #discover svg{width:16px;height:16px}
+#scanList .panel{margin:0 0 18px;padding:16px}
+#scanList h3{font-size:15px}
+#scanList .ports{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.ports>*{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;white-space:normal;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);color:var(--muted);font-size:13px}
+.ports button{background:var(--soft);color:var(--ink);border-color:var(--soft-line)}
+.ports button.active{background:var(--good-bg);border-color:var(--good-line)}
+.ports button.active b{color:var(--good)}
+.ports .missing{background:var(--bad-bg);border-color:var(--bad-line);color:var(--bad)}
+.ports>div:not(.missing){background:transparent;border-style:dashed}
+.ports>div:not(.missing) b{color:var(--muted)}
+.ports button:hover{border-color:var(--accent);background:var(--soft-hover)}
+.ports b{color:var(--accent);font:600 11px var(--font-mono)}
+.ports strong,.ports small{overflow-wrap:anywhere;max-width:100%}
+.ports small{font-size:12px;font-weight:500}
+@media(max-width:720px){#scanList .ports{grid-template-columns:repeat(2,minmax(0,1fr))}}
 #manageGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(305px,100%),1fr));gap:16px;align-items:start}
 #manageGrid article{padding:16px 18px}
 #manageGrid .value{margin:10px 0 4px}
@@ -368,12 +383,6 @@ label.pick:hover{background:var(--surface)}
 #muxSettings{margin-top:14px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md)}
 #muxSettings .row{align-items:flex-end;gap:10px 12px}
 #muxSettings .row label{margin-top:0}
-#muxPreset{min-height:40px;background:var(--card);border-color:var(--soft-line);color:var(--accent);font-size:13px;font-weight:600}
-#muxPreset:hover{background:var(--soft-hover);border-color:var(--accent)}
-#muxRows>div{display:grid;grid-template-columns:40px minmax(88px,1fr) minmax(0,2fr);align-items:center;gap:8px;margin-top:8px}
-#builder #muxRows :is(input,select){min-width:0;margin:0;padding-inline:8px;height:36px;font-size:13.5px}
-#builder #muxRows label{margin:0;font:600 12px/1 var(--font-mono);color:var(--muted)}
-#muxRows input:disabled{opacity:.42;background:transparent}
 #muxSummary{font-size:12.5px;color:var(--muted);margin-top:10px}
 #fwStatus{color:var(--accent);font-weight:600}
 #fwHint{color:var(--warn);font-weight:560;background:var(--warn-bg);border:1px solid var(--warn-line);padding:8px 11px;border-radius:var(--radius-sm);font-size:13px}
@@ -474,6 +483,7 @@ label.pick:hover{background:var(--surface)}
 <section id="manager" hidden>
 <div class="row title"><div><h2>All sensors</h2><small id="count"></small></div><button id="return">← Back to project</button></div>
 <div id="manageTools" class="group"><input aria-label="Search sensors" id="search" type="search" placeholder="Search by sensor or project"><select id="filter" aria-label="Filter by project"></select><button id="discover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>Find devices</button><button id="register" class="primary">＋ Add sensor</button></div>
+<div id="scanList"></div>
 <div id="manageGrid"></div>
 <p id="noMatch"></p>
 </section>
@@ -485,7 +495,7 @@ label.pick:hover{background:var(--surface)}
 <div hidden class="runstrip" id="activeRun"></div>
 <div id="cards"></div>
 <div id="empty" class="panel" hidden><h3>Add the first sensor to this project</h3>
-<ol><li><b>Build the firmware.</b> Pick your board, name the sensor and download one file.</li><li><b>Flash the board and power it up.</b> The Firmware page shows the wiring and the exact command.</li><li><b>Watch for it here.</b> The first reading appears within a minute.</li></ol>
+<ol><li><b>Build the firmware.</b> Pick your board and download one file. Multiplexer probes are named after flashing.</li><li><b>Flash the board and power it up.</b> The Firmware page shows the wiring and the exact command.</li><li><b>Watch for it here.</b> The first reading appears within a minute.</li></ol>
 <p id="defaultInfo" class="muted"></p>
 <div class="group" style="margin-top:14px"><button id="build" class="primary">Build firmware</button><button id="reserve">Reserve a name</button><button id="choose">Move an existing sensor</button><a id="explore" href="?demo=1">Explore demo</a></div></div>
 <section class="panel">
@@ -541,17 +551,13 @@ label.pick:hover{background:var(--surface)}
 <label id="singleModel">Sensor<select id="fwSensor"><option>SHT41</option><option>SHT45</option></select></label>
 </div>
 <p class="muted">Match the exact chip printed on your board. ESP profiles use 4 MB flash unless indicated. For C2, verify the crystal frequency. Both sensors use I²C address 0x44.</p>
-<label class="reveal" id="muxToggle" hidden><input id="fwMux" type="checkbox">Use a TCA9548A multiplexer</label>
+<label class="reveal" id="muxToggle" hidden><input id="fwMux" type="checkbox">Auto-detect probes on a TCA9548A multiplexer</label>
 <div id="muxSettings" hidden>
-<div class="row"><label>Multiplexer address<select id="muxAddr"></select></label>
-<button type="button" id="muxPreset">Wine fridge preset · 6 probes</button></div>
-<p class="muted">Choose one model and a unique name for each connected port. Leave unused ports off. The preset replaces these rows and sets a 10-second interval.</p>
-<p id="muxAddressHint" hidden>Check the switch address and all channel assignments before rebuilding. Only ports seen during the same boot are prefilled.</p>
-<div id="muxRows"></div>
-<p id="muxSummary" role="status"></p>
+<label>Multiplexer address<select id="muxAddr"></select></label>
+<p id="muxSummary">The ESP32 scans all eight channels. Use the default 0x70 unless you changed the address pins. After flashing, open Sensors to name each probe and select SHT41 or SHT45. A probe keeps its history if you change ports.</p>
 </div>
 <label id="localImage" hidden>Choose <span id="templateName"></span> from the firmware folder<input type="file" id="templateFile" accept=".json"><small>The local dashboard needs access to the matching board file. Use only files from a trusted installation.</small></label>
-<h3><b>2</b> Name and connect it</h3>
+<h3><b>2</b> Connect the board</h3>
 <label id="singleName">Sensor name<input required maxlength="32" id="fwName" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,31}" placeholder="UpperTray" spellcheck="false" autocapitalize="off"></label>
 <p class="muted" id="fwOwner"></p>
 <label>Reading interval<select id="fwInterval"><option value="2">Every 2 seconds · normal</option><option value="1">Every second · fast</option><option value="5">Every 5 seconds</option><option value="10">Every 10 seconds · least storage</option></select></label>
@@ -562,12 +568,12 @@ label.pick:hover{background:var(--surface)}
 </div>
 <label>Server URL<input id="fwURL" required type="url" placeholder="http://192.168.1.50:8787" spellcheck="false"></label>
 <p id="fwHint" role="status" hidden></p>
-<label>Sensor key<input id="fwKey" type="password" required minlength="16" maxlength="96" placeholder="SENSOR_KEY from sensor.env" autocomplete="new-password"></label>
+<label>Sensor key<input id="fwKey" type="password" required minlength="16" maxlength="96" placeholder="SENSOR_KEY from sensor.env" autocomplete="new-password"><small>Use the value after SENSOR_KEY= from sensor.env. One key covers all probes on this board.</small></label>
 <label class="reveal"><input type="checkbox" id="fwReveal">Show password and key</label>
 <p class="muted">The downloaded file contains your Wi-Fi password and sensor key. Keep it private and delete it after flashing.</p>
 </div>
 <div id="usbFields" hidden><p>A standard Pico has no Wi-Fi. Keep it connected over USB to a computer running the included Python bridge.</p>
-<a id="bridgeDownload" href="data:text/plain;base64,IiIiRm9yd2FyZCBvbmUgbm9uLXdpcmVsZXNzIFBpY28gdmlhIFVTQi4gUnVuIG9uZSBjb3B5IGZvciBlYWNoIHNlcmlhbCBwb3J0LiIiIgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdldHBhc3MKaW1wb3J0IGpzb24KaW1wb3J0IG9zLCBzcWxpdGUzLCB0aHJlYWRpbmcsIGhhc2hsaWIsIHNlY3JldHMsIGh0dHAuY2xpZW50CmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAppbXBvcnQgcmUKaW1wb3J0IHRpbWUKaW1wb3J0IHVybGxpYi5lcnJvcgppbXBvcnQgdXJsbGliLnJlcXVlc3QKCmRlZiBwYXJzZShsaW5lKToKICAgIHNhbXBsZSA9IGpzb24ubG9hZHMobGluZSkKICAgIGlmIG5vdCBpc2luc3RhbmNlKHNhbXBsZSwgZGljdCkgb3Igbm90IHJlLmZ1bGxtYXRjaChyJ1tBLVphLXowLTldW0EtWmEtejAtOV8tXXswLDMxfScsIHN0cihzYW1wbGUuZ2V0KCdpZCcsJycpKSk6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcignVW5leHBlY3RlZCBub2RlIG5hbWUnKQogICAgIyBEbyBub3QgYWxsb3cgYSBzZXJpYWwgZGV2aWNlIHRvIGNob29zZSB0aGUgVVJMLCBrZXkgb3IgcmVxdWVzdCB0eXBlLgogICAgcGF5bG9hZCA9IHtrOnNhbXBsZVtrXSBmb3IgayBpbiAoJ2lkJywnYm9hcmQnLCdzZXJpYWwnLCdzZW5zb3InLCdvaycpfQogICAgcGF5bG9hZFsnc2lnbmFsJ10gPSAwCiAgICBpZiBwYXlsb2FkWydvayddOgogICAgICAgIHBheWxvYWQudXBkYXRlKHQ9c2FtcGxlWyd0J10sIGg9c2FtcGxlWydoJ10pCiAgICBpZiAnYm9vdCcgaW4gc2FtcGxlOgogICAgICAgIGZvciBmaWVsZCBpbiAoJ2Jvb3QnLCdzZXEnLCdmdycsJ2ludGVydmFsJywncXVldWVkJywnZHJvcHBlZCcsJ3VwJyk6CiAgICAgICAgICAgIHBheWxvYWRbZmllbGRdPXNhbXBsZVtmaWVsZF0KICAgIHJldHVybiBwYXlsb2FkCgpkZWYgZm9yd2FyZChsaW5lLGVuZHBvaW50LGtleSk6CiAgICB1cGxvYWQocGFyc2UobGluZSksZW5kcG9pbnQsa2V5KQoKZGVmIHVwbG9hZChwYXlsb2FkLGVuZHBvaW50LGtleSk6CiAgICByZXEgPSB1cmxsaWIucmVxdWVzdC5SZXF1ZXN0KGVuZHBvaW50LGpzb24uZHVtcHMocGF5bG9hZCxhbGxvd19uYW49RmFsc2UpLmVuY29kZSgpLAogICAgICAgIHsnQ29udGVudC1UeXBlJzonYXBwbGljYXRpb24vanNvbicsJ1gtS2V5JzprZXl9KQogICAgY2xhc3MgTm9SZWRpcmVjdCh1cmxsaWIucmVxdWVzdC5IVFRQUmVkaXJlY3RIYW5kbGVyKToKICAgICAgICBkZWYgcmVkaXJlY3RfcmVxdWVzdChzZWxmLCphcmdzKToKICAgICAgICAgICAgcmV0dXJuIE5vbmUKICAgIHdpdGggdXJsbGliLnJlcXVlc3QuYnVpbGRfb3BlbmVyKHVybGxpYi5yZXF1ZXN0LlByb3h5SGFuZGxlcih7fSksTm9SZWRpcmVjdCkub3BlbihyZXEsdGltZW91dD01KSBhcyByZXBseToKICAgICAgICBwcmludChwYXlsb2FkWydpZCddLHJlcGx5LnN0YXR1cywncmVhZGluZycgaWYgcGF5bG9hZFsnb2snXSBlbHNlICdjaGVjayB3aXJpbmcnLGZsdXNoPVRydWUpCgpkZWYgZW5xdWV1ZShkYixsaW5lKToKICAgIHNhbXBsZT1wYXJzZShsaW5lKQogICAgaWYgJ2Jvb3QnIG5vdCBpbiBzYW1wbGU6CiAgICAgICAgc2FtcGxlLnVwZGF0ZShib290PXNlY3JldHMudG9rZW5faGV4KDgpLnVwcGVyKCksc2VxPTEsZnc9JzIuMicpCiAgICB3aXRoIGRiOgogICAgICAgIGRiLmV4ZWN1dGUoJ2luc2VydCBpbnRvIHNwb29sKHRzLGJvZHkpIHZhbHVlcyg/LD8pJywodGltZS50aW1lKCksanNvbi5kdW1wcyhzYW1wbGUsYWxsb3dfbmFuPUZhbHNlKSkpCiAgICAgICAgZHJvcHBlZD1kYi5leGVjdXRlKCdkZWxldGUgZnJvbSBzcG9vbCB3aGVyZSBpZDw9KHNlbGVjdCBtYXgoaWQpLTM2MDAgZnJvbSBzcG9vbCknKS5yb3djb3VudAogICAgaWYgZHJvcHBlZDogcHJpbnQoJ1F1ZXVlIGZ1bGwuIERyb3BwZWQgb2xkZXN0IGZyYW1lLicsZmx1c2g9VHJ1ZSkKCmRlZiBkZWxpdmVyKGRiLGVuZHBvaW50LGtleSxwcmlvcml0aXplPVRydWUpOgogICAgIyBHaXZlIGEgbmV3IFVTQiByZWFkaW5nIGEgcGF0aCBwYXN0IHRoZSBiYWNrbG9nLCBldmVuIGFmdGVyIGEgbG9uZyBvdXRhZ2UuCiAgICAjIEFsdGVybmF0ZSB3aXRoIG9sZGVzdC1maXJzdCBzZXJ2aWNlIHRvIGF2b2lkIHN0YXJ2aW5nIGEgcHJldmlvdXMgYm9vdC4KICAgIG5vdz10aW1lLnRpbWUoKQogICAgZmlyc3Q9ZGIuZXhlY3V0ZSgnc2VsZWN0IGlkLHRzLGJvZHkgZnJvbSBzcG9vbCBvcmRlciBieSBpZCBsaW1pdCA3JykuZmV0Y2hhbGwoKQogICAgaWYgbm90IGZpcnN0OiByZXR1cm4gRmFsc2UKICAgIGxhdGVzdD1kYi5leGVjdXRlKCdzZWxlY3QgaWQsdHMsYm9keSBmcm9tIHNwb29sIG9yZGVyIGJ5IGlkIGRlc2MgbGltaXQgMScpLmZldGNob25lKCkKICAgIGlmIG5vdCBsYXRlc3Q6IHJldHVybiBGYWxzZQogICAgaW5kZXgsYXQscmF3PWxhdGVzdCBpZiBwcmlvcml0aXplIGFuZCBub3ctbGF0ZXN0WzFdPDEyIGVsc2UgZmlyc3RbMF0KICAgIHRyeToKICAgICAgICBpdGVtPWpzb24ubG9hZHMocmF3KQogICAgICAgIGl0ZW1bJ2FnZV9tcyddPW1heCgwLHJvdW5kKDEwMDAqKG5vdy1hdCkpKQogICAgZXhjZXB0IChWYWx1ZUVycm9yLFR5cGVFcnJvcik6CiAgICAgICAgIyBSZW1vdmUgb25seSB0aGUgZGFtYWdlZCBlbnRyeS4gTGVmdCBpbiBwbGFjZSBpdCB3b3VsZCBibG9jayBldmVyeSBuZXdlciByZWFkaW5nLgogICAgICAgIHByaW50KCdTa2lwcGluZyBhbiB1bnJlYWRhYmxlIHF1ZXVlZCBmcmFtZScsZmx1c2g9VHJ1ZSkKICAgICAgICB3aXRoIGRiOiBkYi5leGVjdXRlKCdkZWxldGUgZnJvbSBzcG9vbCB3aGVyZSBpZD0/JywoaW5kZXgsKSkKICAgICAgICByZXR1cm4gVHJ1ZQogICAgaXRlbVsncXVldWVkJ109ZGIuZXhlY3V0ZSgnc2VsZWN0IGNvdW50KCopLTEgZnJvbSBzcG9vbCcpLmZldGNob25lKClbMF0KICAgIGlkcz1baW5kZXhdCiAgICBoaXN0b3J5PVtdCiAgICBmb3Igb2xkX2lkLG9sZF90aW1lLG9sZF9yYXcgaW4gZmlyc3RbOjZdOgogICAgICAgIGlmIG9sZF9pZD49aW5kZXg6IGJyZWFrCiAgICAgICAgdHJ5OiBvbGQ9anNvbi5sb2FkcyhvbGRfcmF3KQogICAgICAgIGV4Y2VwdCBWYWx1ZUVycm9yOiBicmVhawogICAgICAgIGlmIGFueShvbGQuZ2V0KGspIT1pdGVtLmdldChrKSBmb3IgayBpbiAoJ2Jvb3QnLCdib2FyZCcsJ2lkJywnc2Vuc29yJykpOiBicmVhawogICAgICAgIGlmIG5vdCAodHlwZShvbGRbJ3NlcSddKSBpcyBpbnQgYW5kIHR5cGUoaXRlbVsnc2VxJ10pIGlzIGludCBhbmQgb2xkWydzZXEnXTxpdGVtWydzZXEnXSk6IGJyZWFrCiAgICAgICAgZWxhcHNlZD1yb3VuZCgoYXQtb2xkX3RpbWUpKjEwMDApCiAgICAgICAgaWYgbm90IDA8ZWxhcHNlZDw9NjA0ODAwMDAwIG9yIG5vdy1vbGRfdGltZT42MDQ4MDA6IGJyZWFrCiAgICAgICAgaGlzdG9yeS5hcHBlbmQoW29sZFsnc2VxJ10sZWxhcHNlZCxvbGQuZ2V0KCd0JywwKSxvbGQuZ2V0KCdoJywwKSxvbGRbJ3NlcmlhbCddLG9sZFsnb2snXV0pCiAgICAgICAgaWRzLmFwcGVuZChvbGRfaWQpCiAgICBpZiBoaXN0b3J5OiBpdGVtWydoaXN0b3J5J109aGlzdG9yeQogICAgaWYgaXRlbVsnYWdlX21zJ10+NjA0ODAwMDAwOgogICAgICAgIHByaW50KCdFeHBpcmVkIFVTQiBmcmFtZSBvbGRlciB0aGFuIDcgZGF5cycsZmx1c2g9VHJ1ZSkKICAgICAgICBpZHM9W2luZGV4XQogICAgZWxzZToKICAgICAgICB0cnk6IHVwbG9hZChpdGVtLGVuZHBvaW50LGtleSkKICAgICAgICBleGNlcHQgdXJsbGliLmVycm9yLkhUVFBFcnJvciBhcyBleGM6CiAgICAgICAgICAgIGlmIGV4Yy5jb2RlIT00MDA6IHJhaXNlCiAgICAgICAgICAgICMgSXNvbGF0ZSBhIGJhZCByZWNvcmQuIE5ldmVyIGRpc2NhcmQgYW4gZW50aXJlIHJlamVjdGVkIGJhdGNoLgogICAgICAgICAgICBpZHM9W2luZGV4XQogICAgICAgICAgICBpZiBoaXN0b3J5OgogICAgICAgICAgICAgICAgZGVsIGl0ZW1bJ2hpc3RvcnknXQogICAgICAgICAgICAgICAgdHJ5OiB1cGxvYWQoaXRlbSxlbmRwb2ludCxrZXkpCiAgICAgICAgICAgICAgICBleGNlcHQgdXJsbGliLmVycm9yLkhUVFBFcnJvciBhcyBzaW5nbGU6CiAgICAgICAgICAgICAgICAgICAgaWYgc2luZ2xlLmNvZGUhPTQwMDogcmFpc2UKICAgICAgICAgICAgICAgICAgICBwcmludCgnSW52YWxpZCBVU0IgZnJhbWUgcmVqZWN0ZWQgYnkgY29sbGVjdG9yJyxmbHVzaD1UcnVlKQogICAgICAgICAgICBlbHNlOiBwcmludCgnSW52YWxpZCBVU0IgZnJhbWUgcmVqZWN0ZWQgYnkgY29sbGVjdG9yJyxmbHVzaD1UcnVlKQogICAgd2l0aCBkYjogZGIuZXhlY3V0ZW1hbnkoJ2RlbGV0ZSBmcm9tIHNwb29sIHdoZXJlIGlkPT8nLFsoaSwpIGZvciBpIGluIGlkc10pCiAgICByZXR1cm4gVHJ1ZQoKZGVmIHJlbGF5KHBhdGgsZW5kcG9pbnQsa2V5LHJlYWR5KToKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICBwcmlvcml0aXplPVRydWUKICAgIHdoaWxlIFRydWU6CiAgICAgICAgdHJ5OgogICAgICAgICAgICBpZiBkZWxpdmVyKGRiLGVuZHBvaW50LGtleSxwcmlvcml0aXplKToKICAgICAgICAgICAgICAgIHByaW9yaXRpemU9bm90IHByaW9yaXRpemUKICAgICAgICAgICAgZWxzZToKICAgICAgICAgICAgICAgIHByaW9yaXRpemU9VHJ1ZQogICAgICAgICAgICAgICAgcmVhZHkud2FpdCgxKQogICAgICAgICAgICAgICAgcmVhZHkuY2xlYXIoKQogICAgICAgIGV4Y2VwdCAoT1NFcnJvcixzcWxpdGUzLkVycm9yLGh0dHAuY2xpZW50LkhUVFBFeGNlcHRpb24pIGFzIGV4YzoKICAgICAgICAgICAgcHJpb3JpdGl6ZT1UcnVlCiAgICAgICAgICAgIGhpbnQ9JyBDaGVjayBTRU5TT1JfS0VZLCB0aGVuIHJlc3RhcnQgdGhpcyBicmlkZ2UuJyBpZiBnZXRhdHRyKGV4YywnY29kZScsMCk9PTQwMyBlbHNlICcnCiAgICAgICAgICAgIHByaW50KCdSZXRhaW5pbmcgcXVldWVkIFVTQiBmcmFtZXM6JyxleGMsaGludCxmbHVzaD1UcnVlKQogICAgICAgICAgICB0aW1lLnNsZWVwKDIpCiAgICAgICAgZXhjZXB0IChWYWx1ZUVycm9yLEtleUVycm9yLFR5cGVFcnJvcikgYXMgZXhjOgogICAgICAgICAgICAjIFRoaXMgdGhyZWFkIG11c3Qgc3Vydml2ZS4gSWYgaXQgZW5kZWQsIHJlYWRpbmdzIHdvdWxkIHF1ZXVlIHVwIHVuc2Vlbi4KICAgICAgICAgICAgcHJpb3JpdGl6ZT1ub3QgcHJpb3JpdGl6ZQogICAgICAgICAgICBwcmludCgnVW5leHBlY3RlZCBwcm9ibGVtIHdoaWxlIGZvcndhcmRpbmc6JyxyZXByKGV4YyksZmx1c2g9VHJ1ZSkKICAgICAgICAgICAgdGltZS5zbGVlcCgyKQoKZGVmIG1haW4oKToKICAgIGltcG9ydCBzZXJpYWwKICAgIHBhcnNlcj1hcmdwYXJzZS5Bcmd1bWVudFBhcnNlcihkZXNjcmlwdGlvbj1fX2RvY19fKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgncG9ydCcsaGVscD0nQ09NNSBvciAvZGV2L3R0eUFDTTAnKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgnc2VydmVyJyxoZWxwPSdFeGFtcGxlIGh0dHA6Ly8xOTIuMTY4LjEuNTA6ODc4NycpCiAgICBhcmdzPXBhcnNlci5wYXJzZV9hcmdzKCkKICAgIGlmIG5vdCByZS5mdWxsbWF0Y2gocidodHRwcz86Ly9bQS1aYS16MC05Li1dKyg6WzAtOV0rKT8vPycsYXJncy5zZXJ2ZXIpOgogICAgICAgIHBhcnNlci5lcnJvcignUHJvdmlkZSBvbmx5IHRoZSBzZXJ2ZXIgYmFzZSBVUkwsIGluY2x1ZGluZyBodHRwOi8vIG9yIGh0dHBzOi8vJykKICAgIGtleT0ob3MuZW52aXJvbi5nZXQoJ1NFTlNPUl9LRVknKSBvciBnZXRwYXNzLmdldHBhc3MoJ0Rlc2VydCBUYWJieSBzZW5zb3Iga2V5OiAnKSkuc3RyaXAoKQogICAgaWYgbm90IHJlLmZ1bGxtYXRjaCgnWyEtfl17MTYsOTZ9JyxrZXkpOgogICAgICAgIHBhcnNlci5lcnJvcignVGhlIHNlbnNvciBrZXkgbXVzdCBiZSAxNiB0byA5NiBwcmludGFibGUgY2hhcmFjdGVycy4gQ29weSBTRU5TT1JfS0VZIGZyb20gc2Vuc29yLmVudi4nKQogICAgZW5kcG9pbnQ9YXJncy5zZXJ2ZXIucnN0cmlwKCcvJykrJy9zYW1wbGUnCiAgICBmb2xkZXI9UGF0aC5ob21lKCkvJy5kZXNlcnQtdGFiYnknCiAgICBmb2xkZXIubWtkaXIobW9kZT0wbzcwMCxleGlzdF9vaz1UcnVlKQogICAgcGF0aD1mb2xkZXIvKGhhc2hsaWIuc2hhMjU2KChhcmdzLnBvcnQrJyAnK2VuZHBvaW50KS5lbmNvZGUoKSkuaGV4ZGlnZXN0KClbOjE2XSsnLmRiJykKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICBkYi5leGVjdXRlKCdwcmFnbWEgam91cm5hbF9tb2RlPXdhbCcpCiAgICBkYi5leGVjdXRlKCdjcmVhdGUgdGFibGUgaWYgbm90IGV4aXN0cyBzcG9vbChpZCBpbnRlZ2VyIHByaW1hcnkga2V5LHRzIHJlYWwsYm9keSB0ZXh0KScpCiAgICByZWFkeT10aHJlYWRpbmcuRXZlbnQoKQogICAgdGhyZWFkaW5nLlRocmVhZCh0YXJnZXQ9cmVsYXksYXJncz0ocGF0aCxlbmRwb2ludCxrZXkscmVhZHkpLGRhZW1vbj1UcnVlKS5zdGFydCgpCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBzZXJpYWwuU2VyaWFsKGFyZ3MucG9ydCwxMTUyMDAsdGltZW91dD0yKSBhcyBwb3J0OgogICAgICAgICAgICAgICAgd2hpbGUgVHJ1ZToKICAgICAgICAgICAgICAgICAgICBsaW5lPXBvcnQucmVhZF91bnRpbChzaXplPTUxMikKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbGluZS5zdHJpcCgpOgogICAgICAgICAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgICAgICAgICAgZW5xdWV1ZShkYixsaW5lKQogICAgICAgICAgICAgICAgICAgICAgICByZWFkeS5zZXQoKQogICAgICAgICAgICAgICAgICAgIGV4Y2VwdCAoS2V5RXJyb3IsVmFsdWVFcnJvcixUeXBlRXJyb3IpOgogICAgICAgICAgICAgICAgICAgICAgICBwcmludCgnSWdub3JlZCBpbmNvbXBsZXRlIHNlcmlhbCBmcmFtZScsZmx1c2g9VHJ1ZSkKICAgICAgICAgICAgICAgICAgICBleGNlcHQgc3FsaXRlMy5FcnJvciBhcyBleGM6CiAgICAgICAgICAgICAgICAgICAgICAgIHByaW50KCdDb3VsZCBub3QgcXVldWUgdGhpcyBmcmFtZS4gQ2hlY2sgZnJlZSBkaXNrIHNwYWNlOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgZXhjZXB0IHNlcmlhbC5TZXJpYWxFeGNlcHRpb24gYXMgZXhjOgogICAgICAgICAgICBwcmludCgnV2FpdGluZyBmb3IgVVNCOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgICAgIHRpbWUuc2xlZXAoMykKCmlmIF9fbmFtZV9fPT0nX19tYWluX18nOgogICAgbWFpbigpCg==" download="pico_bridge.py">Download USB bridge</a></div>
+<a id="bridgeDownload" href="data:text/plain;base64,IiIiRm9yd2FyZCBvbmUgbm9uLXdpcmVsZXNzIFBpY28gdmlhIFVTQi4gUnVuIG9uZSBjb3B5IGZvciBlYWNoIHNlcmlhbCBwb3J0LiIiIgppbXBvcnQgYXJncGFyc2UKaW1wb3J0IGdldHBhc3MKaW1wb3J0IGpzb24KaW1wb3J0IG9zLCBzcWxpdGUzLCB0aHJlYWRpbmcsIGhhc2hsaWIsIHNlY3JldHMsIGh0dHAuY2xpZW50CmZyb20gcGF0aGxpYiBpbXBvcnQgUGF0aAppbXBvcnQgcmUKaW1wb3J0IHRpbWUKaW1wb3J0IHVybGxpYi5lcnJvcgppbXBvcnQgdXJsbGliLnJlcXVlc3QKCmRlZiBwYXJzZShsaW5lKToKICAgIHNhbXBsZSA9IGpzb24ubG9hZHMobGluZSkKICAgIGlmIG5vdCBpc2luc3RhbmNlKHNhbXBsZSwgZGljdCkgb3Igbm90IGlzaW5zdGFuY2Uoc2FtcGxlLmdldCgnaWQnKSxzdHIpIG9yIG5vdCByZS5mdWxsbWF0Y2gocidbQS1aYS16MC05XVtBLVphLXowLTlfLV17MCwzMX0nLHNhbXBsZVsnaWQnXSk6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcignVW5leHBlY3RlZCBub2RlIG5hbWUnKQogICAgIyBEbyBub3QgYWxsb3cgYSBzZXJpYWwgZGV2aWNlIHRvIGNob29zZSB0aGUgVVJMLCBrZXkgb3IgcmVxdWVzdCB0eXBlLgogICAgcGF5bG9hZCA9IHtrOnNhbXBsZVtrXSBmb3IgayBpbiAoJ2lkJywnYm9hcmQnLCdzZXJpYWwnLCdzZW5zb3InLCdvaycpfQogICAgcGF5bG9hZFsnc2lnbmFsJ10gPSAwCiAgICBpZiBwYXlsb2FkWydvayddOgogICAgICAgIHBheWxvYWQudXBkYXRlKHQ9c2FtcGxlWyd0J10sIGg9c2FtcGxlWydoJ10pCiAgICBpZiAnYm9vdCcgaW4gc2FtcGxlOgogICAgICAgIGZvciBmaWVsZCBpbiAoJ2Jvb3QnLCdzZXEnLCdmdycsJ2ludGVydmFsJywncXVldWVkJywnZHJvcHBlZCcsJ3VwJyk6CiAgICAgICAgICAgIHBheWxvYWRbZmllbGRdPXNhbXBsZVtmaWVsZF0KICAgIHJldHVybiBwYXlsb2FkCgpkZWYgZm9yd2FyZChsaW5lLGVuZHBvaW50LGtleSk6CiAgICB1cGxvYWQocGFyc2UobGluZSksZW5kcG9pbnQsa2V5KQoKZGVmIHVwbG9hZChwYXlsb2FkLGVuZHBvaW50LGtleSk6CiAgICByZXEgPSB1cmxsaWIucmVxdWVzdC5SZXF1ZXN0KGVuZHBvaW50LGpzb24uZHVtcHMocGF5bG9hZCxhbGxvd19uYW49RmFsc2UpLmVuY29kZSgpLAogICAgICAgIHsnQ29udGVudC1UeXBlJzonYXBwbGljYXRpb24vanNvbicsJ1gtS2V5JzprZXl9KQogICAgY2xhc3MgTm9SZWRpcmVjdCh1cmxsaWIucmVxdWVzdC5IVFRQUmVkaXJlY3RIYW5kbGVyKToKICAgICAgICBkZWYgcmVkaXJlY3RfcmVxdWVzdChzZWxmLCphcmdzKToKICAgICAgICAgICAgcmV0dXJuIE5vbmUKICAgIHdpdGggdXJsbGliLnJlcXVlc3QuYnVpbGRfb3BlbmVyKHVybGxpYi5yZXF1ZXN0LlByb3h5SGFuZGxlcih7fSksTm9SZWRpcmVjdCkub3BlbihyZXEsdGltZW91dD01KSBhcyByZXBseToKICAgICAgICBwcmludChwYXlsb2FkWydpZCddLHJlcGx5LnN0YXR1cywncmVhZGluZycgaWYgcGF5bG9hZFsnb2snXSBlbHNlICdjaGVjayB3aXJpbmcnLGZsdXNoPVRydWUpCgpkZWYgZW5xdWV1ZShkYixsaW5lKToKICAgIHNhbXBsZT1wYXJzZShsaW5lKQogICAgaWYgJ2Jvb3QnIG5vdCBpbiBzYW1wbGU6CiAgICAgICAgc2FtcGxlLnVwZGF0ZShib290PXNlY3JldHMudG9rZW5faGV4KDgpLnVwcGVyKCksc2VxPTEsZnc9JzIuMicpCiAgICB3aXRoIGRiOgogICAgICAgIGRiLmV4ZWN1dGUoJ2luc2VydCBpbnRvIHNwb29sKHRzLGJvZHkpIHZhbHVlcyg/LD8pJywodGltZS50aW1lKCksanNvbi5kdW1wcyhzYW1wbGUsYWxsb3dfbmFuPUZhbHNlKSkpCiAgICAgICAgZHJvcHBlZD1kYi5leGVjdXRlKCdkZWxldGUgZnJvbSBzcG9vbCB3aGVyZSBpZDw9KHNlbGVjdCBtYXgoaWQpLTM2MDAgZnJvbSBzcG9vbCknKS5yb3djb3VudAogICAgaWYgZHJvcHBlZDogcHJpbnQoJ1F1ZXVlIGZ1bGwuIERyb3BwZWQgb2xkZXN0IGZyYW1lLicsZmx1c2g9VHJ1ZSkKCmRlZiBxdWV1ZWQocmF3KToKICAgICMgQSBkYW1hZ2VkIHJvdyBjYW4gYmUgdmFsaWQgSlNPTi4gQ2hlY2sgYmVmb3JlIG1lcmdpbmcgaXQgaW50byBhIGdvb2QgYmF0Y2guCiAgICBpdGVtPWpzb24ubG9hZHMocmF3KQogICAgaWYgbm90IGlzaW5zdGFuY2UoaXRlbSxkaWN0KSBvciBub3QgYWxsKGsgaW4gaXRlbSBmb3IgayBpbiAoJ2lkJywnc2VyaWFsJywnYm9vdCcsJ2JvYXJkJywnc2Vuc29yJywnb2snLCdzZXEnKSk6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcignSW5jb21wbGV0ZSBxdWV1ZWQgZnJhbWUnKQogICAgaWYgdHlwZShpdGVtWydzZXEnXSkgaXMgbm90IGludCBvciB0eXBlKGl0ZW1bJ29rJ10pIGlzIG5vdCBib29sOgogICAgICAgIHJhaXNlIFZhbHVlRXJyb3IoJ0ludmFsaWQgcXVldWVkIGZyYW1lJykKICAgIGlmIGl0ZW1bJ29rJ10gYW5kIG5vdCBhbGwoayBpbiBpdGVtIGZvciBrIGluICgndCcsJ2gnKSk6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcignSW5jb21wbGV0ZSBxdWV1ZWQgcmVhZGluZycpCiAgICBqc29uLmR1bXBzKGl0ZW0sYWxsb3dfbmFuPUZhbHNlKQogICAgcmV0dXJuIGl0ZW0KCmRlZiBkZWxpdmVyKGRiLGVuZHBvaW50LGtleSxwcmlvcml0aXplPVRydWUpOgogICAgIyBHaXZlIGEgbmV3IFVTQiByZWFkaW5nIGEgcGF0aCBwYXN0IHRoZSBiYWNrbG9nLCBldmVuIGFmdGVyIGEgbG9uZyBvdXRhZ2UuCiAgICAjIEFsdGVybmF0ZSB3aXRoIG9sZGVzdC1maXJzdCBzZXJ2aWNlIHRvIGF2b2lkIHN0YXJ2aW5nIGEgcHJldmlvdXMgYm9vdC4KICAgIG5vdz10aW1lLnRpbWUoKQogICAgZmlyc3Q9ZGIuZXhlY3V0ZSgnc2VsZWN0IGlkLHRzLGJvZHkgZnJvbSBzcG9vbCBvcmRlciBieSBpZCBsaW1pdCA3JykuZmV0Y2hhbGwoKQogICAgaWYgbm90IGZpcnN0OiByZXR1cm4gRmFsc2UKICAgIGxhdGVzdD1kYi5leGVjdXRlKCdzZWxlY3QgaWQsdHMsYm9keSBmcm9tIHNwb29sIG9yZGVyIGJ5IGlkIGRlc2MgbGltaXQgMScpLmZldGNob25lKCkKICAgIGlmIG5vdCBsYXRlc3Q6IHJldHVybiBGYWxzZQogICAgaW5kZXgsYXQscmF3PWxhdGVzdCBpZiBwcmlvcml0aXplIGFuZCBub3ctbGF0ZXN0WzFdPDEyIGVsc2UgZmlyc3RbMF0KICAgIHRyeToKICAgICAgICBpdGVtPXF1ZXVlZChyYXcpCiAgICAgICAgaXRlbVsnYWdlX21zJ109bWF4KDAscm91bmQoMTAwMCoobm93LWF0KSkpCiAgICBleGNlcHQgKFZhbHVlRXJyb3IsVHlwZUVycm9yLE92ZXJmbG93RXJyb3IsUmVjdXJzaW9uRXJyb3IpOgogICAgICAgICMgUmVtb3ZlIG9ubHkgdGhlIGRhbWFnZWQgZW50cnkuIExlZnQgaW4gcGxhY2UgaXQgd291bGQgYmxvY2sgZXZlcnkgbmV3ZXIgcmVhZGluZy4KICAgICAgICBwcmludCgnU2tpcHBpbmcgYW4gdW5yZWFkYWJsZSBxdWV1ZWQgZnJhbWUnLGZsdXNoPVRydWUpCiAgICAgICAgd2l0aCBkYjogZGIuZXhlY3V0ZSgnZGVsZXRlIGZyb20gc3Bvb2wgd2hlcmUgaWQ9PycsKGluZGV4LCkpCiAgICAgICAgcmV0dXJuIFRydWUKICAgIGl0ZW1bJ3F1ZXVlZCddPWRiLmV4ZWN1dGUoJ3NlbGVjdCBjb3VudCgqKS0xIGZyb20gc3Bvb2wnKS5mZXRjaG9uZSgpWzBdCiAgICBpZHM9W2luZGV4XQogICAgaGlzdG9yeT1bXQogICAgZm9yIG9sZF9pZCxvbGRfdGltZSxvbGRfcmF3IGluIGZpcnN0Wzo2XToKICAgICAgICBpZiBvbGRfaWQ+PWluZGV4OiBicmVhawogICAgICAgIHRyeToKICAgICAgICAgICAgb2xkPXF1ZXVlZChvbGRfcmF3KQogICAgICAgICAgICBlbGFwc2VkPXJvdW5kKChhdC1vbGRfdGltZSkqMTAwMCkKICAgICAgICBleGNlcHQgKFZhbHVlRXJyb3IsVHlwZUVycm9yLE92ZXJmbG93RXJyb3IsUmVjdXJzaW9uRXJyb3IpOgogICAgICAgICAgICBicmVhawogICAgICAgIGlmIGFueShvbGQuZ2V0KGspIT1pdGVtLmdldChrKSBmb3IgayBpbiAoJ2Jvb3QnLCdib2FyZCcsJ2lkJywnc2Vuc29yJykpOiBicmVhawogICAgICAgIGlmIG5vdCAodHlwZShvbGRbJ3NlcSddKSBpcyBpbnQgYW5kIHR5cGUoaXRlbVsnc2VxJ10pIGlzIGludCBhbmQgb2xkWydzZXEnXTxpdGVtWydzZXEnXSk6IGJyZWFrCiAgICAgICAgaWYgbm90IDA8ZWxhcHNlZDw9NjA0ODAwMDAwIG9yIG5vdy1vbGRfdGltZT42MDQ4MDA6IGJyZWFrCiAgICAgICAgaGlzdG9yeS5hcHBlbmQoW29sZFsnc2VxJ10sZWxhcHNlZCxvbGQuZ2V0KCd0JywwKSxvbGQuZ2V0KCdoJywwKSxvbGRbJ3NlcmlhbCddLG9sZFsnb2snXV0pCiAgICAgICAgaWRzLmFwcGVuZChvbGRfaWQpCiAgICBpZiBoaXN0b3J5OiBpdGVtWydoaXN0b3J5J109aGlzdG9yeQogICAgaWYgaXRlbVsnYWdlX21zJ10+NjA0ODAwMDAwOgogICAgICAgIHByaW50KCdFeHBpcmVkIFVTQiBmcmFtZSBvbGRlciB0aGFuIDcgZGF5cycsZmx1c2g9VHJ1ZSkKICAgICAgICBpZHM9W2luZGV4XQogICAgZWxzZToKICAgICAgICB0cnk6IHVwbG9hZChpdGVtLGVuZHBvaW50LGtleSkKICAgICAgICBleGNlcHQgdXJsbGliLmVycm9yLkhUVFBFcnJvciBhcyBleGM6CiAgICAgICAgICAgIGlmIGV4Yy5jb2RlIT00MDA6IHJhaXNlCiAgICAgICAgICAgICMgSXNvbGF0ZSBhIGJhZCByZWNvcmQuIE5ldmVyIGRpc2NhcmQgYW4gZW50aXJlIHJlamVjdGVkIGJhdGNoLgogICAgICAgICAgICBpZHM9W2luZGV4XQogICAgICAgICAgICBpZiBoaXN0b3J5OgogICAgICAgICAgICAgICAgZGVsIGl0ZW1bJ2hpc3RvcnknXQogICAgICAgICAgICAgICAgdHJ5OiB1cGxvYWQoaXRlbSxlbmRwb2ludCxrZXkpCiAgICAgICAgICAgICAgICBleGNlcHQgdXJsbGliLmVycm9yLkhUVFBFcnJvciBhcyBzaW5nbGU6CiAgICAgICAgICAgICAgICAgICAgaWYgc2luZ2xlLmNvZGUhPTQwMDogcmFpc2UKICAgICAgICAgICAgICAgICAgICBwcmludCgnSW52YWxpZCBVU0IgZnJhbWUgcmVqZWN0ZWQgYnkgY29sbGVjdG9yJyxmbHVzaD1UcnVlKQogICAgICAgICAgICBlbHNlOiBwcmludCgnSW52YWxpZCBVU0IgZnJhbWUgcmVqZWN0ZWQgYnkgY29sbGVjdG9yJyxmbHVzaD1UcnVlKQogICAgd2l0aCBkYjogZGIuZXhlY3V0ZW1hbnkoJ2RlbGV0ZSBmcm9tIHNwb29sIHdoZXJlIGlkPT8nLFsoaSwpIGZvciBpIGluIGlkc10pCiAgICByZXR1cm4gVHJ1ZQoKZGVmIHJlbGF5KHBhdGgsZW5kcG9pbnQsa2V5LHJlYWR5KToKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICBwcmlvcml0aXplPVRydWUKICAgIHdoaWxlIFRydWU6CiAgICAgICAgdHJ5OgogICAgICAgICAgICBpZiBkZWxpdmVyKGRiLGVuZHBvaW50LGtleSxwcmlvcml0aXplKToKICAgICAgICAgICAgICAgIHByaW9yaXRpemU9bm90IHByaW9yaXRpemUKICAgICAgICAgICAgZWxzZToKICAgICAgICAgICAgICAgIHByaW9yaXRpemU9VHJ1ZQogICAgICAgICAgICAgICAgcmVhZHkud2FpdCgxKQogICAgICAgICAgICAgICAgcmVhZHkuY2xlYXIoKQogICAgICAgIGV4Y2VwdCAoT1NFcnJvcixzcWxpdGUzLkVycm9yLGh0dHAuY2xpZW50LkhUVFBFeGNlcHRpb24pIGFzIGV4YzoKICAgICAgICAgICAgcHJpb3JpdGl6ZT1UcnVlCiAgICAgICAgICAgIGhpbnQ9JyBDaGVjayBTRU5TT1JfS0VZLCB0aGVuIHJlc3RhcnQgdGhpcyBicmlkZ2UuJyBpZiBnZXRhdHRyKGV4YywnY29kZScsMCk9PTQwMyBlbHNlICcnCiAgICAgICAgICAgIHByaW50KCdSZXRhaW5pbmcgcXVldWVkIFVTQiBmcmFtZXM6JyxleGMsaGludCxmbHVzaD1UcnVlKQogICAgICAgICAgICB0aW1lLnNsZWVwKDIpCiAgICAgICAgZXhjZXB0IChWYWx1ZUVycm9yLEtleUVycm9yLFR5cGVFcnJvcikgYXMgZXhjOgogICAgICAgICAgICAjIFRoaXMgdGhyZWFkIG11c3Qgc3Vydml2ZS4gSWYgaXQgZW5kZWQsIHJlYWRpbmdzIHdvdWxkIHF1ZXVlIHVwIHVuc2Vlbi4KICAgICAgICAgICAgcHJpb3JpdGl6ZT1ub3QgcHJpb3JpdGl6ZQogICAgICAgICAgICBwcmludCgnVW5leHBlY3RlZCBwcm9ibGVtIHdoaWxlIGZvcndhcmRpbmc6JyxyZXByKGV4YyksZmx1c2g9VHJ1ZSkKICAgICAgICAgICAgdGltZS5zbGVlcCgyKQoKZGVmIG1haW4oKToKICAgIGltcG9ydCBzZXJpYWwKICAgIHBhcnNlcj1hcmdwYXJzZS5Bcmd1bWVudFBhcnNlcihkZXNjcmlwdGlvbj1fX2RvY19fKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgncG9ydCcsaGVscD0nQ09NNSBvciAvZGV2L3R0eUFDTTAnKQogICAgcGFyc2VyLmFkZF9hcmd1bWVudCgnc2VydmVyJyxoZWxwPSdFeGFtcGxlIGh0dHA6Ly8xOTIuMTY4LjEuNTA6ODc4NycpCiAgICBhcmdzPXBhcnNlci5wYXJzZV9hcmdzKCkKICAgIGlmIG5vdCByZS5mdWxsbWF0Y2gocidodHRwcz86Ly9bQS1aYS16MC05Li1dKyg6WzAtOV0rKT8vPycsYXJncy5zZXJ2ZXIpOgogICAgICAgIHBhcnNlci5lcnJvcignUHJvdmlkZSBvbmx5IHRoZSBzZXJ2ZXIgYmFzZSBVUkwsIGluY2x1ZGluZyBodHRwOi8vIG9yIGh0dHBzOi8vJykKICAgIGtleT0ob3MuZW52aXJvbi5nZXQoJ1NFTlNPUl9LRVknKSBvciBnZXRwYXNzLmdldHBhc3MoJ0Rlc2VydCBUYWJieSBzZW5zb3Iga2V5OiAnKSkuc3RyaXAoKQogICAgaWYgbm90IHJlLmZ1bGxtYXRjaCgnWyEtfl17MTYsOTZ9JyxrZXkpOgogICAgICAgIHBhcnNlci5lcnJvcignVGhlIHNlbnNvciBrZXkgbXVzdCBiZSAxNiB0byA5NiBwcmludGFibGUgY2hhcmFjdGVycy4gQ29weSBTRU5TT1JfS0VZIGZyb20gc2Vuc29yLmVudi4nKQogICAgZW5kcG9pbnQ9YXJncy5zZXJ2ZXIucnN0cmlwKCcvJykrJy9zYW1wbGUnCiAgICBmb2xkZXI9UGF0aC5ob21lKCkvJy5kZXNlcnQtdGFiYnknCiAgICBmb2xkZXIubWtkaXIobW9kZT0wbzcwMCxleGlzdF9vaz1UcnVlKQogICAgcGF0aD1mb2xkZXIvKGhhc2hsaWIuc2hhMjU2KChhcmdzLnBvcnQrJyAnK2VuZHBvaW50KS5lbmNvZGUoKSkuaGV4ZGlnZXN0KClbOjE2XSsnLmRiJykKICAgIGRiPXNxbGl0ZTMuY29ubmVjdChwYXRoLHRpbWVvdXQ9MTApCiAgICBkYi5leGVjdXRlKCdwcmFnbWEgam91cm5hbF9tb2RlPXdhbCcpCiAgICBkYi5leGVjdXRlKCdjcmVhdGUgdGFibGUgaWYgbm90IGV4aXN0cyBzcG9vbChpZCBpbnRlZ2VyIHByaW1hcnkga2V5LHRzIHJlYWwsYm9keSB0ZXh0KScpCiAgICByZWFkeT10aHJlYWRpbmcuRXZlbnQoKQogICAgdGhyZWFkaW5nLlRocmVhZCh0YXJnZXQ9cmVsYXksYXJncz0ocGF0aCxlbmRwb2ludCxrZXkscmVhZHkpLGRhZW1vbj1UcnVlKS5zdGFydCgpCiAgICB3aGlsZSBUcnVlOgogICAgICAgIHRyeToKICAgICAgICAgICAgd2l0aCBzZXJpYWwuU2VyaWFsKGFyZ3MucG9ydCwxMTUyMDAsdGltZW91dD0yKSBhcyBwb3J0OgogICAgICAgICAgICAgICAgd2hpbGUgVHJ1ZToKICAgICAgICAgICAgICAgICAgICBsaW5lPXBvcnQucmVhZF91bnRpbChzaXplPTUxMikKICAgICAgICAgICAgICAgICAgICBpZiBub3QgbGluZS5zdHJpcCgpOgogICAgICAgICAgICAgICAgICAgICAgICBjb250aW51ZQogICAgICAgICAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgICAgICAgICAgZW5xdWV1ZShkYixsaW5lKQogICAgICAgICAgICAgICAgICAgICAgICByZWFkeS5zZXQoKQogICAgICAgICAgICAgICAgICAgIGV4Y2VwdCAoS2V5RXJyb3IsVmFsdWVFcnJvcixUeXBlRXJyb3IpOgogICAgICAgICAgICAgICAgICAgICAgICBwcmludCgnSWdub3JlZCBpbmNvbXBsZXRlIHNlcmlhbCBmcmFtZScsZmx1c2g9VHJ1ZSkKICAgICAgICAgICAgICAgICAgICBleGNlcHQgc3FsaXRlMy5FcnJvciBhcyBleGM6CiAgICAgICAgICAgICAgICAgICAgICAgIHByaW50KCdDb3VsZCBub3QgcXVldWUgdGhpcyBmcmFtZS4gQ2hlY2sgZnJlZSBkaXNrIHNwYWNlOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgZXhjZXB0IHNlcmlhbC5TZXJpYWxFeGNlcHRpb24gYXMgZXhjOgogICAgICAgICAgICBwcmludCgnV2FpdGluZyBmb3IgVVNCOicsZXhjLGZsdXNoPVRydWUpCiAgICAgICAgICAgIHRpbWUuc2xlZXAoMykKCmlmIF9fbmFtZV9fPT0nX19tYWluX18nOgogICAgbWFpbigpCg==" download="pico_bridge.py">Download USB bridge</a></div>
 <div class="row fwActions"><button type="button" id="fwClear">Clear form</button><button id="fwBuild" class="primary" type="submit">Build &amp; download</button></div>
 <p id="fwStatus" role="status"></p><a id="fwAgain" hidden>Download again</a>
 </form>
@@ -575,14 +581,14 @@ label.pick:hover{background:var(--surface)}
 <section class="panel"><div class="row"><h3><b>3</b> Wire the sensor</h3><span id="fwTransport" class="tag"></span></div>
 <table class="fw-pin-table"><thead><tr><th id="fwType">SHT41</th><th id="fwTarget"></th></tr></thead>
 <tbody><tr><td>VCC</td><td>3V3</td></tr><tr><td>GND</td><td>GND</td></tr><tr><td>SDA</td><td id="fwSDA"></td></tr><tr><td>SCL</td><td id="fwSCL"></td></tr></tbody></table>
-<p id="muxWire" hidden>Connect each probe to its matching SDn and SCn pair, 3V3 and GND. Keep the controller outside. Update the logger to 2.8 or later before flashing.</p>
+<p id="muxWire" hidden>Connect each probe to its matching SDn and SCn pair, 3V3 and GND. Keep the controller outside. Update the logger to 2.9 or later before flashing.</p>
 <p class="muted">Wire with power disconnected. Use a 3.3 V breakout with pull-ups. Check that the listed pins are exposed and free.</p></section>
 <section class="panel"><h3><b>4</b> Flash the board</h3><div id="fwInstructions"></div></section>
 <section class="panel fw-privacy"><h3>Where your settings go</h3><p>This page adds your settings to a ready-made board image, inside your browser. Nothing you type here is sent to the server or the internet.</p>
 <p class="muted">Settings stay in this tab until you clear them or leave the page. Use a trusted network or the offline builder.</p></section>
 </div></div>
 </section>
-<footer>The Desert Tabby 2.8.0 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
+<footer>The Desert Tabby 2.9.0 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
 </main><div id="reportBody"></div>
 <dialog id="entry"><form>
 <h2 id="formtitle">Log event</h2>
@@ -706,6 +712,9 @@ const owner=n=>Object.hasOwn(live.owners,n)?live.owners[n]:1
 const ids=()=>allIds().filter(n=>!archived('sensor',n)&&!archived('project',owner(n)))
 const assigned=()=>ids().filter(n=>owner(n)===active)
 const title=p=>live.projects[p]
+// Keep the stable ID in controls, datasets, history and per-device preferences.
+const display=n=>live?.labels&&Object.hasOwn(live.labels,n)?live.labels[n]:n
+const caption=n=>esc(display(n))
 const workflow=$('#workflow')
 let messageTimer
 function notify(message){
@@ -797,6 +806,7 @@ const limitOf=n=>live.rules?.[n]?.[0]??limits.get(n)
 function condition(n){
  const sample=live.nodes[n],boards=boardsOf(n),limit=limitOf(n)
  if(boards.length>1)return {tag:'Check board',style:'offline',urgent:true,text:'is used by two boards. Rename one of them in Firmware.'}
+ if(boards[0]?.missing)return {tag:'Missing',style:'offline',urgent:true,text:'was absent from the last scan. Check its cable or reconnect it to any channel.'}
  if(boards[0]?.ok===false)return {tag:'Check board',style:'offline',urgent:true,text:'is online but its probe is not answering. Check the wiring.'}
  if(!sample||live.recorded?.[n]!==owner(n))return {tag:'Waiting',style:'warn',waiting:true,text:'has not sent a reading to this project yet.'}
  if(!connected)return {tag:'Stale',style:'offline',ready:true}
@@ -816,7 +826,7 @@ const opened=new Set()
 function details(n,b){
  const d=b.diag,rows=[['Sensor',b.sensor||'SHT4x'],['Probe serial',b.serial==='00000000'?'Unavailable':b.serial],['Board',b.board.split('-')[0]],['Address',b.ip],
   ['Last contact',ageLabel(live.now-b.ts)+' ago']]
- if(b.board.includes('-'))rows.push(['TCA9548A channel',b.board.split('-')[1]])
+ if(b.board.includes('-'))rows.push(['TCA9548A channel',d?.port??b.board.split('-')[1]],['Sensor ID',n])
  if(b.signal)rows.push(['Wi-Fi signal',b.signal+' dBm'])
  if(d?.fw)rows.push(['Firmware',d.fw],['Interval',d.interval+' s'],['Running for',ageLabel(d.up)],['Reading number',d.seq.toLocaleString()],['Waiting to send',d.queued],['Lost in outages',d.dropped])
  else rows.push(['Firmware','Older version'])
@@ -825,10 +835,10 @@ function details(n,b){
 function card(n,manager){
  const name=esc(n),state=condition(n),limit=limitOf(n),b=boardsOf(n)[0]
  const tone=state.urgent?(state.style==='offline'?' state-bad':' state-warn'):''
- let s='<article class="card'+tone+'" style="--ink2:'+color(n)+'"><div class="row card-head"><h3>'+name+'</h3><span class="tag '+state.style+'">'+state.tag+'</span></div>'
+ let s='<article class="card'+tone+'" style="--ink2:'+color(n)+'"><div class="row card-head"><h3>'+caption(n)+'</h3><span class="tag '+state.style+'">'+state.tag+'</span></div>'
  if(!state.ready){
   s+='<div class="value"><span class="kpi"><strong>—</strong><span class="units">% RH</span></span></div><p class="card-note">This sensor '+state.text+'</p>'+
-   (state.waiting?'<small>Its firmware must use this exact name.</small>':'')
+   (state.waiting&&!b?'<small>Use this sensor ID in firmware.</small>':'')
  }else{
   const [ts,t,h,a,r]=live.nodes[n],age=live.now-ts,pr=live.profiles?.[n]
   const g=Math.log(h/100)+17.62*t/(243.12+t)
@@ -844,7 +854,7 @@ function card(n,manager){
    (manager?'':'<button class="link limit-btn'+(limit==null?'':' has-limit')+'" data-limit="'+name+'">'+(limit==null?'Set limit':'Limit '+limit+'%')+'</button>')+'</div>'
  }
  if(manager){
-  if(!demo)s+='<div class="group controls"><button data-config="'+name+'">Alerts &amp; calibration</button><button data-build="'+name+'">Build firmware</button></div>'
+  if(!demo)s+='<div class="group controls"><button data-identify="'+name+'">'+(b?.diag?.port!=null?'Edit probe':'Rename')+'</button><button data-config="'+name+'">Alerts &amp; calibration</button><button data-build="'+name+'">Build firmware</button></div>'
   if(b)s+=details(n,b)
   s+='<div class="assignment"><button data-node="'+name+'">'+esc(title(owner(n)))+' <span>Move ›</span></button></div>'
  }
@@ -853,15 +863,21 @@ function card(n,manager){
 $('#manageGrid').addEventListener('toggle',e=>{const n=e.target.dataset?.detail;if(n)e.target.open?opened.add(n):opened.delete(n)},true)
 
 // Live updates replace the cards. Doing that between press and release would swallow the click.
-let pressing=false,postponed=false
+let pressing=false,postponed=false,releaseTimer
 addEventListener('pointerdown',e=>{
+ clearTimeout(releaseTimer)
  pressing=true
  if(cursor!=null&&e.pointerType==='touch'&&e.target!==canvas){cursor=null;draw()}
 },true)
-for(const name of ['pointerup','pointercancel'])addEventListener(name,()=>setTimeout(()=>{
- pressing=false
- if(postponed&&live)cards()
-}),true)
+function releaseCards(){
+ clearTimeout(releaseTimer)
+ releaseTimer=setTimeout(()=>{
+  pressing=false
+  if(postponed&&live)cards()
+ })
+}
+for(const name of ['pointerup','pointercancel'])addEventListener(name,releaseCards,true)
+addEventListener('blur',releaseCards)
 
 function banner(list){
  const box=$('#health'),states=list.map(n=>[n,condition(n)])
@@ -871,7 +887,7 @@ function banner(list){
  if(!connected){style='notice';html='<span>Cannot reach the server. These are the last known readings.</span>'}
  else if(bad.length){
   style='attention'
-  const lines=bad.map(([n,c])=>esc(n)+' '+c.text)
+  const lines=bad.map(([n,c])=>caption(n)+' '+c.text)
   html=lines.length===1?'<span>'+lines[0]+'</span>':'<div>'+lines.length+' sensors need attention<ul>'+lines.map(s=>'<li>'+s+'</li>').join('')+'</ul></div>'
  }else if(!working){style='notice';html='<span>Waiting for the first reading.</span>'}
  else{
@@ -894,7 +910,7 @@ function runStrip(){
  }
  const a=row(run.inside),b=row(run.room)
  const paired=a&&b&&Math.abs(a[0]-b[0])<=5
- const delta=paired?'Inside minus room · '+fmt(a[2]-b[2],2)+' RH points · '+fmt(a[3]-b[3],2)+' g/m³':run.room?'Waiting for readings from both sensors':esc(run.inside)
+ const delta=paired?'Inside minus room · '+fmt(a[2]-b[2],2)+' RH points · '+fmt(a[3]-b[3],2)+' g/m³':run.room?'Waiting for readings from both sensors':caption(run.inside)
  const door=run.doors.at(-1)
  const focused=document.activeElement?.id==='markDoor'
  strip.innerHTML='<div class="row"><div><b>'+esc(run.name)+'</b> <span class="muted">· running for '+ageLabel(live.now-run.started)+'</span><div class="run-meta">'+delta+
@@ -902,6 +918,33 @@ function runStrip(){
   '</div></div><button id="markDoor">Mark door closed</button></div>'
  if(focused)$('#markDoor').focus({preventScroll:true})
  $('#markDoor').onclick=()=>markDoor(run,active)
+}
+function renderScans(){
+ const root=$('#scanList'),focus=document.activeElement?.dataset.probe
+ root.innerHTML=Object.values(live.muxes||{}).map(m=>{
+  const idle=!connected||live.now-m.ts>35
+  const count=m.ports.filter(Boolean).length
+  const ports=m.ports.map((sn,i)=>{
+   const n='SHT-'+sn,b=boardsOf(n)[0],old=m.last[i],prior=m.replaced[i]
+   const header='<b>CH '+i+'</b>'
+   const absent=old&&!m.ports.includes(old)
+   if(!sn)return '<div class="'+(absent||((m.errors>>i)&1)?'missing':'')+'">'+header+'<strong>'+((m.errors>>i)&1?'Switch error':absent?'Missing':'Empty')+'</strong>'+
+    (absent?'<small>Last seen · '+caption('SHT-'+old)+'</small>':'')+'</div>'
+   const known=ids().includes(n)
+   const state=!known?'Archived':!b?.ok?'Check probe':b.sensor==='SHT4x'?'Set model':esc(b.sensor)
+   const changed=prior&&!m.ports.includes(prior)&&!live.labels[n]
+   return '<button class="'+(idle?'':b?.ok?'active':'missing')+'" data-probe="'+n+'" '+(!known?'disabled':'')+'>'+header+'<strong>'+caption(n)+'</strong><small>'+state+' · '+sn+'</small>'+
+    (changed?'<small>Replaced '+caption('SHT-'+prior)+'</small>':'')+'</button>'
+  }).join('')
+  return '<section class="panel"><div class="row"><h3>TCA9548A · '+m.chip+' · 0x'+m.address.toString(16)+'</h3><span class="tag '+(idle||m.errors?'warn':'')+'">'+
+   (idle?'Last scan · '+ageLabel(live.now-m.ts)+' ago':m.errors?'Check switch':count+' of 8 connected')+'</span></div>'+
+   '<small>Select a probe to set its display name, model and project. Settings follow its serial number.</small><div class="ports">'+ports+'</div></section>'
+ }).join('')
+ if(focus)[...root.querySelectorAll('button')].find(b=>b.dataset.probe===focus)?.focus({preventScroll:true})
+}
+$('#scanList').onclick=e=>{
+ const n=e.target.closest('button')?.dataset.probe
+ if(n)editIdentity(n)
 }
 function cards(){
  if(pressing){postponed=true;return}
@@ -918,21 +961,23 @@ function cards(){
   $('#lab span').textContent=live.running[active]?'Experiments · #'+live.running[active]+' running':'Experiments'
  }
  $('#empty').hidden=!!list.length||!connected
- $('#defaultInfo').textContent=active===1?'New boards appear in this project automatically.':'New boards appear in '+title(1)+' unless you reserve their name here first.'
+ $('#defaultInfo').textContent=active===1?'New boards appear in this project automatically.':'New probes appear in '+title(1)+'. Move them here from Sensors.'
  $('#connection').dataset.up=connected
  $('#connection').textContent=connected?(demo?'Demo':streamUp?'Live':'Connected')+' · updated '+clock(live.now)+(fixed?' · chart paused':''):'Disconnected · showing last known readings'
  if(!managing){
+  $('#scanList').replaceChildren()
   $('#cards').innerHTML=list.map(n=>card(n,false)).join('')
   $('#manageGrid').replaceChildren()
   return
  }
  $('#cards').replaceChildren()
+ renderScans()
  const filter=+$('#filter').value,query=$('#search').value.toLowerCase().trim()
- const matching=ids().filter(n=>(!filter||owner(n)===filter)&&(n+' '+title(owner(n))).toLowerCase().includes(query))
+ const matching=ids().filter(n=>(!filter||owner(n)===filter)&&(n+' '+display(n)+' '+title(owner(n))).toLowerCase().includes(query))
  const projects=Object.keys(live.projects).filter(id=>!archived('project',id)).length
  $('#count').textContent=matching.length+' of '+ids().length+' sensors · '+projects+' project'+(projects===1?'':'s')+(connected?'':' · Disconnected')
  const focus=document.activeElement
- const key=['node','config','build','more'].find(k=>focus?.dataset?.[k])
+ const key=['node','config','build','more','identify'].find(k=>focus?.dataset?.[k])
  $('#manageGrid').innerHTML=matching.map(n=>card(n,true)).join('')
  if(key)[...document.querySelectorAll('#manageGrid [data-'+key+']')].find(el=>el.dataset[key]===focus.dataset[key])?.focus({preventScroll:true})
  $('#noMatch').textContent=matching.length?'':ids().length?'No sensors match that search.':'No sensors yet. Build firmware for a board, or reserve a name with Add sensor.'
@@ -1095,6 +1140,7 @@ const newID='<label>Reserve a name for a new board (optional)<input id="newID" m
 function checkID(){
  const n=$('#newID').value.trim()
  if(n&&!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(n))throw Error('Use letters, numbers, dashes and underscores, starting with a letter or number.')
+ if(/^SHT-[A-F0-9]{8}$/.test(n))throw Error('That ID is reserved for automatically detected probes.')
  if(allIds().includes(n))throw Error(ids().includes(n)?'That sensor already exists. Choose it from the list instead.':'That name belongs to an archived sensor or project. Restore it in Settings → Backup, storage & archives.')
  return n
 }
@@ -1126,7 +1172,7 @@ async function commit(payload){
  if(payload.action==='create')openProject(project)
  else if(managing){$('#filter').value=0;$('#search').value='';cards()}
  else openProject(active)
- notify(payload.action==='rename'?'Project renamed.':payload.action==='create'?'Project created. Add or move sensors anytime in Sensors.':'Saved to '+title(project)+'. Earlier readings stay where they were recorded.')
+ notify(payload.action==='rename'?'Project renamed.':payload.action==='create'?'Project created. Add or move sensors anytime in Sensors.':payload.action==='identify'?'Saved '+display(payload.sensor)+' in '+title(project)+'.':'Saved to '+title(project)+'. Earlier readings stay where they were recorded.')
 }
 function wizard(){
  const revision=live.revision
@@ -1136,13 +1182,13 @@ function wizard(){
   form('Name your project','<p>Each project is a tab with its own sensors, chart, notes and exports.</p><label>Project name<input id="name" maxlength="36" value="'+esc(draft)+'" placeholder="Wine fridge"></label>','Choose sensors',()=>{draft=checkTitle();second()},null,false,'New project · 1 of 3')
  }
  function second(){
-  const rows=ids().map(n=>'<label class="pick"><input type="checkbox" value="'+esc(n)+'" '+(chosen.includes(n)?'checked':'')+'>'+esc(n)+'<small>'+esc(title(owner(n)))+'</small></label>').join('')
+  const rows=ids().map(n=>'<label class="pick"><input type="checkbox" value="'+esc(n)+'" '+(chosen.includes(n)?'checked':'')+'>'+caption(n)+'<small>'+esc(title(owner(n)))+'</small></label>').join('')
   form('Choose sensors','<p>Choose sensors to move into '+esc(draft)+', reserve a name for a new board, or leave it empty for now.</p><div id="choices">'+rows+'</div>'+newID,'Review',()=>{checkID();keep();third()},()=>{keep();first()},false,'New project · 2 of 3')
   $('#newID').value=reserved
  }
  function third(){
   const sensors=reserved?[...chosen,reserved]:chosen
-  form('Create '+draft+'?',(chosen.length?'<p>Move '+chosen.map(esc).join(', ')+'. Earlier readings and notes stay in their current project.</p>':'')+(reserved?'<p>Reserve '+esc(reserved)+' for its first reading.</p>':'')+(!sensors.length?'<p>No sensors yet. Add them later from Sensors.</p>':''),'Create project',()=>commit({action:'create',name:draft,sensors,revision}),second,true,'New project · 3 of 3')
+  form('Create '+draft+'?',(chosen.length?'<p>Move '+chosen.map(caption).join(', ')+'. Earlier readings and notes stay in their current project.</p>':'')+(reserved?'<p>Reserve '+esc(reserved)+' for its first reading.</p>':'')+(!sensors.length?'<p>No sensors yet. Add them later from Sensors.</p>':''),'Create project',()=>commit({action:'create',name:draft,sensors,revision}),second,true,'New project · 3 of 3')
  }
  first()
 }
@@ -1152,7 +1198,7 @@ function assign(n){
  const intro=known?'<p>Now in '+esc(title(owner(n)))+'. New readings will go to the project you choose. Earlier readings stay where they are.</p>':
   n?'<p>Readings from this name will go to the project you choose. The board also needs this server’s address and key in its firmware.</p>':
   '<p>Reserve a name first if you want the board’s very first reading in a particular project.</p>'+newID.replace(' (optional)','')
- form(n?(known?'Move ':'Add ')+n:'Add sensor',intro+'<label>Project<select id="destination">'+options(known?owner(n):active)+'</select></label>',known?'Move sensor':'Add sensor',()=>{
+ form(n?(known?'Move ':'Add ')+display(n):'Add sensor',intro+'<label>Project<select id="destination">'+options(known?owner(n):active)+'</select></label>',known?'Move sensor':'Add sensor',()=>{
   const project=+$('#destination').value,sensor=n||checkID()
   if(!sensor)throw Error('Enter a sensor name.')
   if(known&&project===owner(n))throw Error('Choose a different project, or create one with ＋ Project.')
@@ -1160,7 +1206,7 @@ function assign(n){
  },null,true,'Sensors')
 }
 $('#manageGrid').onclick=e=>{
- const {build,config,node}=e.target.closest('button')?.dataset||{}
+ const {build,config,node,identify}=e.target.closest('button')?.dataset||{}
  if(build){
   const board=boardsOf(build)[0]
   showBuilder()
@@ -1168,6 +1214,7 @@ $('#manageGrid').onclick=e=>{
   else $('#fwName').value=build
   describeBoard()
  }
+ else if(identify)editIdentity(identify)
  else if(config)configure(config)
  else if(node)assign(node)
 }
@@ -1189,17 +1236,53 @@ function settings(){
  '<details style="margin-top:14px"><summary>Advanced</summary>'+
  select('offline','Show a sensor as offline after',[[35,'35 seconds'],[60,'1 minute'],[180,'3 minutes']])+
  select('rate','Double-check live data every',[[5,'5 seconds'],[10,'10 seconds'],[30,'30 seconds']])+'<p class="muted">A sensor’s own alert settings take priority over the offline time here.</p></details>'+
- '<div class="group" style="margin-top:16px"><button type="button" id="rename">Rename '+esc(title(active))+'</button><button type="button" id="maintenance">Backup, storage &amp; archives</button></div>','Save settings',()=>{
+ '<div class="group" style="margin-top:16px"><button type="button" id="rename">Rename '+esc(title(active))+'</button><button type="button" id="maintenance">Backup, storage &amp; archives</button><button type="button" id="software">Software updates</button></div>','Save settings',()=>{
   Object.assign(prefs,{theme:$('#theme').value,temp:$('#temp').value,range:+$('#defaultRange').value,short:$('#short').checked,rate:+$('#rate').value,offline:+$('#offline').value,height:+$('#height').value})
   const stored=remember('display',prefs)
   workflow.close();applyPrefs();pick('range',prefs.range);fixed=0;cards();poll()
   if(!managing)refresh(true)
   notify(stored?'Settings saved.':'Settings apply until you close this page. This browser does not allow storage.')
  })
+ $('#software').hidden=demo;$('#software').onclick=()=>software()
  $('#maintenance').hidden=demo;$('#maintenance').onclick=()=>maintenance()
  $('#rename').onclick=()=>rename(settings)
 }
 $('#settings').onclick=settings
+function software(){
+ const details='<p>Update the logger, dashboard and firmware templates from GitHub. Your boards, Docker image, sensor keys and recordings stay in place.</p>'
+ form('Software updates',section('<h3 id="installedVersion">Installed version</h3><small>Updates are checked only when you ask.</small>')+details,
+ 'Check for updates',async()=>{
+  const id=formId
+  $('#submit').textContent='Checking GitHub…'
+  const result=await (await send('/update',{action:'check'},45000)).json()
+  if(id!==formId||!workflow.open)return
+  const version=section('<h3>Installed · '+esc(result.installed)+'</h3><p>GitHub · '+esc(result.latest)+'</p><small>Commit '+esc(result.commit.slice(0,10))+'</small>')
+  if(!result.available||!result.supported){
+   const note=!result.available?'You’re up to date.':'This version needs the Unraid terminal upgrade in the README.'
+   return form('Software updates',version+'<p>'+note+'</p>','Done',()=>workflow.close(),software,false,'Settings')
+  }
+  form('Update Desert Tabby?',version+
+   '<p>The logger will verify the download, save a database backup in releases/ and restart briefly. Wait until a timed check or experiment finishes to avoid gaps.</p>'+
+   '<p>Save any unsaved work first. This page will reload.</p>',
+   'Update to '+result.latest,async()=>{
+    const step=formId
+    $('#submit').textContent='Updating…'
+    const info=await (await send('/update',{action:'install',commit:result.commit},0)).json()
+    if(step!==formId)return
+    $('#fields').innerHTML='<p>Restarting the logger…</p><small>Backup · '+esc(info.backup)+'</small>'
+    for(let i=0;i<45;i++){
+     await new Promise(resolve=>setTimeout(resolve,1000))
+     try{
+      const h=await get('/health',AbortSignal.timeout(2000))
+      if(h.release===info.commit&&h.version===info.version){location.reload();return}
+     }catch{}
+    }
+    throw Error('Restart not confirmed. Refresh and check Software updates or the container log before trying again.')
+   },software,true,'Settings · Software updates')
+ },settings,true,'Settings')
+ const el=$('#installedVersion')
+ get('/health').then(h=>{el.textContent='Installed · '+h.version}).catch(()=>{el.textContent='Could not read the installed version.'})
+}
 $('#help').onclick=()=>form('What the numbers mean','<dl>'+[
  ['Humidity (% RH)','How full of water the air is, compared with the most it can hold at that temperature. Warming the air lowers this number even when no water leaves. 20% or lower is a common target for filament dry boxes.'],
  ['Water in air (g/m³)','The actual amount of water, also called absolute humidity. Use it to compare the box with the room when their temperatures differ.'],
@@ -1230,7 +1313,7 @@ function discoverUI(){
    const known=ids().includes(d.name)
    const sensor=d.ok?(d.sensor||'SHT4x')+' · 0x44 · '+(d.serial==='00000000'?'serial unavailable':d.serial):'Sensor not reading · check SDA, SCL and power'
    const status=duplicate?'Two boards share this name · rename one in Firmware':known?'In '+esc(title(owner(d.name))):'Not added yet'
-   return '<div class="device"><div class="row"><h3>'+esc(d.name)+'</h3><span class="tag '+(d.ok?'':'warn')+'">'+esc(d.via)+'</span></div>'+
+   return '<div class="device"><div class="row"><h3>'+caption(d.name)+'</h3><span class="tag '+(d.ok?'':'warn')+'">'+esc(d.via)+'</span></div>'+
     '<small>Board · '+esc(d.board.replace('-',' · CH '))+' · '+esc(d.ip)+' · '+(d.signal===0?'USB':d.signal+' dBm')+'</small><div>'+esc(sensor)+'</div><div class="row"><small>'+status+'</small>'+
     (duplicate?'':'<button type="button" data-device="'+i+'">'+(known?'Move':'Add')+'</button>')+'</div></div>'
   })
@@ -1251,16 +1334,16 @@ function analyze(){
  const nodes=Object.entries(data.nodes).filter(([n])=>!hidden.has(n))
  $('#reportHead').textContent=(demo?'SIMULATED · ':'')+title(active)+' · '+date(data.start)+' – '+date(data.end)+' · '+unit(metric())
  const ref=$('#reference'),before=ref.value
- if(ref.dataset.list!==JSON.stringify(nodes.map(([n])=>n))){
-  ref.dataset.list=JSON.stringify(nodes.map(([n])=>n))
-  ref.replaceChildren(...nodes.map(([n])=>new Option(n,n)))
+ if(ref.dataset.list!==JSON.stringify(nodes.map(([n])=>[n,display(n)]))){
+  ref.dataset.list=JSON.stringify(nodes.map(([n])=>[n,display(n)]))
+  ref.replaceChildren(...nodes.map(([n])=>new Option(display(n),n)))
   if(nodes.some(([n])=>n===before))ref.value=before
  }
  const rates=[]
  for(const [n,v] of nodes){
   const [a,b]=v.edges,hours=(b[0]-a[0])/3600
   const rate=hours>=1/6?fmt((b[3]-a[3])/hours,3):'—'
-  rates.push('<tr><td>'+esc(n)+'</td><td>'+fmt(a[3],2)+'</td><td>'+fmt(b[3],2)+'</td><td>'+rate+'</td></tr>')
+  rates.push('<tr><td>'+caption(n)+'</td><td>'+fmt(a[3],2)+'</td><td>'+fmt(b[3],2)+'</td><td>'+rate+'</td></tr>')
  }
  $('#rates').innerHTML=rates.join('')
  const size=Math.max(60,data.step)
@@ -1283,7 +1366,7 @@ function analyze(){
    if(!b)continue
    count++;dt+=b[1]/b[0]-r[1]/r[0];dh+=b[2]/b[0]-r[2]/r[0]
   }
-  offsets.push('<tr><td>'+esc(n)+'</td><td>'+count+'</td><td>'+(count>=5?fmt(tempChange(dt/count),2):'—')+'</td><td>'+(count>=5?fmt(dh/count,2):'—')+'</td></tr>')
+  offsets.push('<tr><td>'+caption(n)+'</td><td>'+count+'</td><td>'+(count>=5?fmt(tempChange(dt/count),2):'—')+'</td><td>'+(count>=5?fmt(dh/count,2):'—')+'</td></tr>')
  }
  $('#offsets').innerHTML=offsets.join('')
  $('#binSize').textContent='Compared in matching '+size+' s steps. Needs at least five pairs and two visible sensors.'
@@ -1323,7 +1406,7 @@ function render(){
  $('#bundle').hidden=demo
  const m=metric(),d=m===3?2:1
  const nodes=Object.entries(data.nodes)
- const labels=nodes.map(([n])=>'<label style="--ink2:'+color(n)+'"><input type="checkbox" value="'+n+'" '+(hidden.has(n)?'':'checked')+'>'+esc(n)+(owner(n)!==active?' (moved)':'')+'</label>').join('')
+ const labels=nodes.map(([n])=>'<label style="--ink2:'+color(n)+'"><input type="checkbox" value="'+n+'" '+(hidden.has(n)?'':'checked')+'>'+caption(n)+(owner(n)!==active?' (moved)':'')+'</label>').join('')
  if($('#legend').dataset.labels!==labels){
   $('#legend').innerHTML=labels;$('#legend').dataset.labels=labels
  }
@@ -1338,7 +1421,7 @@ function render(){
   const eps=.5*10**(-d)
   const deltaClass=count>=2&&Math.abs(change)>=eps?(change>0?'delta-pos':'delta-neg'):''
   const cells=count?[fmt(shown(m,min),d),fmt(shown(m,sum/count),d),fmt(shown(m,max),d),count<2?'—':(change>=eps?'+':'')+fmt(change,d),count.toLocaleString()]:['—','—','—','—','0']
-  return '<tr style="--ink2:'+color(n)+'"><td><b>'+esc(n)+'</b></td>'+cells.map((v,i)=>'<td'+(i===3&&deltaClass?' class="'+deltaClass+'"':'')+'>'+v+'</td>').join('')+'</tr>'
+  return '<tr style="--ink2:'+color(n)+'"><td><b>'+caption(n)+'</b></td>'+cells.map((v,i)=>'<td'+(i===3&&deltaClass?' class="'+deltaClass+'"':'')+'>'+v+'</td>').join('')+'</tr>'
  }).join('')
  $('#explain').textContent='Change is from the first to the last reading'+(m===2?', in percentage points':'')
  $('#period').textContent=date(data.start)+' – '+date(data.end)
@@ -1458,7 +1541,7 @@ function draw(){
    ctx.beginPath();ctx.arc(cx,cy,rad+2,0,Math.PI*2);ctx.fillStyle=cardBg;ctx.fill()
    ctx.beginPath();ctx.arc(cx,cy,rad,0,Math.PI*2);ctx.fillStyle=c;ctx.fill()
    const range=point[5]>1?' ('+fmt(shown(m,point[4+2*m]),2)+'–'+fmt(shown(m,point[5+2*m]),2)+')':''
-   details.push('<span><i style="background:'+c+'"></i>'+esc(n)+' <b>'+fmt(shown(m,point[m]),2)+' '+unit(m)+'</b>'+range+(cursor!=null&&Math.abs(point[0]-pointed)>Math.max(60,data.step)?' at '+clock(point[0]):'')+'</span>')
+   details.push('<span><i style="background:'+c+'"></i>'+caption(n)+' <b>'+fmt(shown(m,point[m]),2)+' '+unit(m)+'</b>'+range+(cursor!=null&&Math.abs(point[0]-pointed)>Math.max(60,data.step)?' at '+clock(point[0]):'')+'</span>')
   }
  }
  // Limit labels go on last, on their own backing, and move apart when two limits are close.
@@ -1559,7 +1642,7 @@ function openEditor(kind,item){
  $('#removeNote').hidden=!edit;$('#removeNote').textContent='Delete'
  $('#limit').disabled=!limit
  if(limit){
-  $('#sensor').replaceChildren(...assigned().map(n=>new Option(n,n)))
+  $('#sensor').replaceChildren(...assigned().map(n=>new Option(display(n),n)))
   if(item)$('#sensor').value=item
   $('#sensor').onchange()
  }
@@ -1631,50 +1714,21 @@ const fwPins=id=>id==='esp32'?[21,22]:[4,5]
 const usingMux=()=>fwBoard()==='esp32'&&$('#fwMux').checked
 const muxPorts=Array.from({length:8},(_,i)=>i)
 $('#muxAddr').innerHTML=muxPorts.map(i=>'<option value="'+(112+i)+'">0x7'+i+'</option>').join('')
-$('#muxRows').innerHTML=muxPorts.map(i=>
- '<div><label for="muxModel'+i+'">CH '+i+'</label>'+
- '<select aria-label="Channel '+i+' model" id="muxModel'+i+'"><option value="0">Off</option><option value="41">SHT41</option><option value="45">SHT45</option></select>'+
- '<input id="muxName'+i+'" aria-label="Channel '+i+' name" maxlength="32" placeholder="Sensor name" spellcheck="false" autocapitalize="off" disabled></div>').join('')
-function muxChannels(){
- return muxPorts.map(i=>({i,model:+$('#muxModel'+i).value,name:$('#muxName'+i).value.trim()})).filter(ch=>ch.model)
-}
-const fwName=()=>usingMux()?(muxChannels()[0]?.name||''):$('#fwName').value.trim()
+const fwName=()=>usingMux()?'Auto':$('#fwName').value.trim()
 function prefillMux(board){
  $('#fwBoard').value='esp32'
  $('#fwMux').checked=true
- // The address is not part of LAN discovery. Require an explicit selection on rebuild.
- $('#muxAddr').selectedIndex=-1
+ const mux=live.muxes?.[board.board.slice(0,8)]
+ $('#muxAddr').value=String(mux?.address??112)
  if([1,2,5,10].includes(board.diag?.interval))$('#fwInterval').value=String(board.diag.interval)
- for(const port of live.boards){
-  if(!port.board.startsWith(board.board.slice(0,9))||port.diag?.boot!==board.diag?.boot)continue
-  const i=port.board.slice(-1)
-  $('#muxName'+i).value=port.name
-  if(['SHT41','SHT45'].includes(port.sensor))$('#muxModel'+i).value=port.sensor.slice(-2)
- }
 }
 function describeMux(){
- const on=usingMux(),channels=muxChannels()
+ const on=usingMux()
  $('#muxToggle').hidden=fwBoard()!=='esp32'
  $('#muxSettings').hidden=$('#muxWire').hidden=!on
  $('#muxAddr').required=on
- $('#muxAddressHint').hidden=!on||!!$('#muxAddr').value
  $('#singleModel').hidden=$('#singleName').hidden=$('#fwOwner').hidden=on
  $('#fwName').disabled=$('#fwSensor').disabled=on
- for(const i of muxPorts)$('#muxName'+i).disabled=!on||!+$('#muxModel'+i).value
- if(!on)return
- const known=channels.filter(ch=>!demo&&live&&ids().includes(ch.name)).map(ch=>ch.name)
- $('#muxSummary').textContent=channels.length+' of 8 ports enabled. '+(known.length?
-   'Already assigned or reserved: '+known.join(', ')+'. Reuse a name only for the same probe.':
-   'Reserve names in your project first, or move the sensors after their first report.')
-}
-$('#muxPreset').onclick=()=>{
- const names=['Fridge-Upper','Fridge-Center','Fridge-Lower','Room-Air','Fridge-Rear-Upper','Fridge-Rear-Lower']
- for(const i of muxPorts){
-  $('#muxModel'+i).value=i>=names.length?'0':i===1||i===3?'45':'41'
-  $('#muxName'+i).value=names[i]||''
- }
- $('#fwInterval').value='10'
- resetLink();describeBoard()
 }
 function resetLink(){
  fwEpoch++
@@ -1767,27 +1821,17 @@ function crc32(bytes){
  return (~c)>>>0
 }
 function makeProfile(id){
- const mux=usingMux(),channels=mux?muxChannels():[]
- if(mux&&!channels.length)throw Error('Enable at least one TCA9548A channel.')
- if(new Set(channels.map(ch=>ch.name)).size!==channels.length)throw Error('Each enabled channel needs a unique name.')
- const cfg=new Uint8Array(mux?788:512)
+ const mux=usingMux()
+ const cfg=new Uint8Array(512)
  const put=(offset,limit,v,label)=>{
   const encoded=new TextEncoder().encode(v)
   if(encoded.length>limit||v.includes(String.fromCharCode(0))||!encoded.length)throw Error(label+' must contain 1–'+limit+' bytes without NUL.')
   cfg.set(encoded,offset)
  }
- put(0,7,mux?'TABBYM1':'TABBY22','Version')
- if(mux){
-  if(!$('#muxAddr').value)throw Error('Select the switch address.')
-  cfg[427]=+$('#muxAddr').value
-  for(const {i,name,model} of channels){
-   if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(name))throw Error('CH '+i+' needs a name starting with a letter or digit. Use letters, digits, dashes and underscores only.')
-   cfg[512+i*34]=model
-   put(513+i*34,32,name,'CH '+i)
-  }
-  new DataView(cfg.buffer).setUint32(784,crc32(cfg.subarray(512,784)),true)
- }
+ put(0,7,mux?'TABBYA1':'TABBY22','Version')
+ if(mux)cfg[427]=+$('#muxAddr').value
  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(fwName()))throw Error('Use a valid node name.')
+ if(/^SHT-[A-F0-9]{8}$/.test(fwName()))throw Error('That ID is reserved for automatically detected probes.')
  put(8,32,fwName(),'Node name')
  if(!isUSB(id)){
   const u=new URL($('#fwURL').value.trim())
@@ -1842,7 +1886,7 @@ async function assemble(id,cfg){
  const stream=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'))
  const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
  if(img.version!=='2.6'||img.id!==id||bytes.length!==img.length||crc32(bytes)!==img.crc)throw Error('Board image verification failed.')
- if(cfg.length>512&&(id!=='esp32'||img.mux!==1))throw Error('Update firmware/esp32.json to the 2.8 multiplexer build.')
+ if(cfg[427]&&(id!=='esp32'||img.mux!==2))throw Error('Update firmware/esp32.json to the 2.9 automatic multiplexer build.')
  if(isPico(id))return finishUF2(bytes,cfg)
  const offset=id==='esp8266'?0xff000:0x190000
  if(bytes.length>offset)throw Error('Unexpected flash layout.')
@@ -1891,14 +1935,28 @@ async function act(label,body,payload,after){
  catch(err){$('#issue').textContent=err.message}
 }
 function archive(kind,n,hide){
- const label=kind==='sensor'?n:title(n)
+ const label=kind==='sensor'?display(n):title(n)
  edit((hide?'Archive ':'Restore ')+label+'?',hide?'<p>Hides it and pauses its alerts. Readings are still recorded and nothing is deleted. Bring it back from Settings → Backup, storage &amp; archives.</p>':'<p>Shows it again and resumes its alerts.</p>',hide?'Archive':'Restore',()=>({op:'archive',kind,hide,project:kind==='project'?+n:owner(n),sensor:n}),maintenance)
+}
+function editIdentity(n){
+ const revision=live.revision,b=boardsOf(n)[0],automatic=b?.diag?.port!=null
+ const model=automatic?'<label>Probe model<select id="probeModel">'+
+  [['SHT4x','SHT4x · unknown'],['SHT41','SHT41'],['SHT45','SHT45']].map(([value,name])=>
+   '<option value="'+value+'" '+(value===b.sensor?'selected':'')+'>'+name+'</option>').join('')+
+  '</select><small>Check the label on your probe. The serial number does not identify its model.</small></label>':''
+ form(automatic?'Edit probe':'Rename sensor',
+  '<p>'+(automatic?'Serial '+esc(b.serial)+' · '+(b.missing?'Last seen on ':'')+'CH '+b.diag.port:'Sensor ID · '+esc(n))+'</p>'+
+  input('probeLabel','Display name',display(n),'required maxlength="48" placeholder="Upper Fridge"')+
+  '<small>Spaces are welcome. Changing the name preserves readings, alerts and calibration.</small>'+model+
+  '<label>Project<select id="probeProject">'+options(owner(n))+'</select></label><small>Moving projects affects future readings only.</small>',
+  'Save',()=>commit({action:'identify',revision,sensor:n,label:$('#probeLabel').value.trim(),
+                     model:automatic?$('#probeModel').value:null,project:+$('#probeProject').value}),null,true,'Sensors')
 }
 function configure(n){
  const project=owner(n),b=boardsOf(n)[0],pr=live.profiles[n]
  const [limit,timeout]=live.rules[n]||[null,35]
  const noProbe=!b||b.serial==='00000000'
- edit(n+' · alerts','<p>The server watches this even when no page is open.</p>'+
+ edit(display(n)+' · alerts','<p>The server watches this even when no page is open.</p>'+
  input('shared','Alert when humidity goes above (% RH)',limit,'type="number" min="0" max="100" step=".1" placeholder="No limit"')+
  '<label>Alert when it has been silent for<select id="timeout">'+[[15,'15 seconds'],[35,'35 seconds'],[60,'1 minute'],[180,'3 minutes']].map(([x,s])=>'<option value="'+x+'" '+(timeout===x?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
  (limits.has(n)?'<p class="muted">This device also has its own limit of '+limits.get(n)+'%. The limit above takes priority.</p>':'')+
@@ -1909,7 +1967,7 @@ function configure(n){
  $('#profile').disabled=noProbe
  $('#profile').onclick=()=>{
   const same=pr?.serial===b.serial
-  edit(n+' · calibration','<p>Compare this probe with one you trust, side by side in the same air. Enter how much to add to this probe’s reading. The card then shows an extra adjusted line. The chart, alerts and exports keep the original readings.</p><p class="muted">Probe '+esc(b.serial)+'. Enter zeros to remove an adjustment.</p>'+
+  edit(display(n)+' · calibration','<p>Compare this probe with one you trust, side by side in the same air. Enter how much to add to this probe’s reading. The card then shows an extra adjusted line. The chart, alerts and exports keep the original readings.</p><p class="muted">Probe '+esc(b.serial)+'. Enter zeros to remove an adjustment.</p>'+
    input('deltaT','Add to temperature (°C)',same?pr.dt:0,'type="number" step=".01" min="-10" max="10" required')+
    input('deltaH','Add to humidity (RH points)',same?pr.dh:0,'type="number" step=".01" min="-30" max="30" required')+
    input('source','Compared with what, and how','','maxlength="80" required placeholder="Reference A, 2 h in the same box"'),
@@ -1921,7 +1979,7 @@ function maintenance(){
  const items=live.archived
  form('Backup, storage & archives','<p id="disk">Checking storage…</p><p>A backup is one file with every project and reading. Keep it private, and save sensor.env separately. README.md explains how to restore it.</p>'+
  group(action('backup','Download backup')+(active!==1?action('hideProject','Archive '+title(active)):'')+action('forget','Forget operator key'))+
- '<h3>Archived items</h3>'+(items.length?items.map(([kind,n],i)=>section(action('restore'+i,'Restore '+(kind==='project'?title(n):n)))).join(''):'<p>None archived.</p>'),'Done',()=>workflow.close(),settings)
+ '<h3>Archived items</h3>'+(items.length?items.map(([kind,n],i)=>section(action('restore'+i,'Restore '+(kind==='project'?title(n):display(n))))).join(''):'<p>None archived.</p>'),'Done',()=>workflow.close(),settings)
  get('/health').then(h=>{
   if($('#disk'))$('#disk').textContent='Using '+fmt(h.bytes/1048576)+' MB · '+fmt(h.free/1073741824)+' GB free'+(h.free<1073741824?' · Low on space':'')+(h.separateKeys?'':' · Set a separate ADMIN_KEY')
  }).catch(()=>{if($('#disk'))$('#disk').textContent='Storage check unavailable'})
@@ -1940,7 +1998,7 @@ function maintenance(){
 }
 function startRun(){
  const project=active,list=assigned()
- const opts=list.map(n=>'<option>'+esc(n)+'</option>').join('')
+ const opts=list.map(n=>'<option value="'+esc(n)+'">'+caption(n)+'</option>').join('')
  const mass='type="number" step=".01" min="0" max="100000"'
  edit('New experiment',input('runName','Name','','required maxlength="80" placeholder="EPDM seal · dry baseline"')+
  '<label>Sensor inside the box<select required id="inside">'+opts+'</select></label><label>Room sensor for comparison<select id="room"><option value="">None</option>'+opts+'</select></label>'+
@@ -1962,7 +2020,7 @@ function comparison(runs){
 }
 function runReport(r){
  return '<section><h3>#'+r.rid+' · '+esc(r.name)+'</h3><p>'+when(r.started)+' – '+(r.ended?when(r.ended):'running')+'</p>'+
- '<p>'+(r.setup?esc(r.setup)+' · ':'')+esc(r.inside)+(r.room?' vs '+esc(r.room):'')+'</p>'+
+ '<p>'+(r.setup?esc(r.setup)+' · ':'')+caption(r.inside)+(r.room?' vs '+caption(r.room):'')+'</p>'+
  '<p>'+r.count+(r.count===1?' reading':' readings')+' · '+r.gaps+(r.gaps===1?' gap':' gaps')+' over 35 s'+(r.swapped?' · Probe changed, interpret cautiously':'')+'</p>'+
  '<p>RH range '+pretty(r.low)+' to '+pretty(r.high)+'% · Moisture trend '+pretty(r.rate,' g/m³/h')+'</p>'+
  (r.first?'<p>Start → end · '+pretty(temp(r.first[1]))+' → '+pretty(temp(r.last[1]))+' '+unit(1)+' · '+pretty(r.first[2])+' → '+pretty(r.last[2])+'% RH · '+pretty(r.first[3])+' → '+pretty(r.last[3])+' g/m³</p>':'')+
@@ -1983,7 +2041,7 @@ async function showLab(alertView=false){
   $('#fields').innerHTML=(demo?'<p>The live server records high humidity, silent sensors and probe faults here. The demo has none.</p>':
    '<p class="muted">Recorded by the server, even while this page is closed. Set limits with “Set limit” on a sensor card.</p>')+
    (fresh.length>1?group(action('ackAll','Mark all as read')):'')+
-   (info.alerts.map(a=>section('<div class="row"><h3>'+esc(a.sensor)+' · '+esc(a.kind)+'</h3>'+(a.closed?'':'<span class="tag offline">Now</span>')+'</div><p>'+when(a.opened)+(a.closed?' – '+when(a.closed):'')+(a.peak!=null?' · highest '+pretty(a.peak,'%'):'')+'</p>'+(a.ack?'<small>Read</small>':action('ack'+a.aid,'Mark as read')))).join('')||(demo?'':'<p>Nothing has happened in this project yet.</p>'))+
+   (info.alerts.map(a=>section('<div class="row"><h3>'+caption(a.sensor)+' · '+esc(a.kind)+'</h3>'+(a.closed?'':'<span class="tag offline">Now</span>')+'</div><p>'+when(a.opened)+(a.closed?' – '+when(a.closed):'')+(a.peak!=null?' · highest '+pretty(a.peak,'%'):'')+'</p>'+(a.ack?'<small>Read</small>':action('ack'+a.aid,'Mark as read')))).join('')||(demo?'':'<p>Nothing has happened in this project yet.</p>'))+
    (demo?'':'<div class="device"><h3>Phone notifications</h3><p id="push">Checking…</p><button type="button" id="testPush" hidden>Send a test message</button></div>')+
    section('<h3>Only on this device</h3><p>Colour a card when it passes a limit, without an operator key.</p>'+action('targets','Set device limits'))
   $('#targets').disabled=!assigned().length
@@ -2034,8 +2092,8 @@ function planCheck(project){
   const b=boardsOf(n)[0],seconds=b?.diag?.interval
   const selected=[1,2,5,10].includes(seconds)?seconds:2
   const select=[1,2,5,10].map(x=>'<option value="'+x+'" '+(x===selected?'selected':'')+'>'+x+' s</option>').join('')
-  return '<div class="checkRow"><label class="pick"><input class="includeNode" type="checkbox" checked>'+esc(n)+'</label>'+
-   '<select id="period'+i+'" aria-label="Expected interval for '+esc(n)+'">'+select+'</select>'+
+  return '<div class="checkRow"><label class="pick"><input class="includeNode" type="checkbox" checked>'+caption(n)+'</label>'+
+   '<select id="period'+i+'" aria-label="Expected interval for '+caption(n)+'">'+select+'</select>'+
    (!seconds?'<small>This board did not report its interval, so check it yourself</small>':'')+'</div>'
  }).join('')
  form('New sensor check','<p>Choose the sensors to test. The interval should match what each board was built with. This does not change the board.</p>'+
@@ -2072,7 +2130,7 @@ function checkSummary(r){
  const n=x=>x==null?'—':x.toLocaleString()
  // A check that began seconds ago has no readings yet. That is not a finding.
  const flagged=v=>v.issues.length&&!(r.status==='Running'&&v.expected<3&&!v.valid&&!v.faults)
- const sensor=v=>section('<div class="row"><h3>'+esc(v.name)+'</h3><span class="tag '+(flagged(v)?'warn':'')+'">'+(flagged(v)?'Review':r.status==='Running'?'In progress':'No issues detected')+'</span></div>'+
+ const sensor=v=>section('<div class="row"><h3>'+caption(v.name)+'</h3><span class="tag '+(flagged(v)?'warn':'')+'">'+(flagged(v)?'Review':r.status==='Running'?'In progress':'No issues detected')+'</span></div>'+
   '<p>'+n(v.valid)+' readings'+(v.expected?' / '+n(v.expected)+' expected':'')+' · '+v.period+' s target</p>'+
   '<div class="checkStats">'+[['Probe faults',n(v.faults)],['Missed readings',n(v.missing)],['Restarts',n(v.restarts)],['Delayed readings',n(v.delayed)],['Mean interval',pretty(v.meanInterval,' s')],['Longest gap',pretty(v.longest,' s')]].map(([label,val])=>'<div><small>'+label+'</small><b>'+val+'</b></div>').join('')+'</div>'+
   (v.delayed?'<small>Longest replay delay · '+pretty(v.maxDelay,' s')+'</small>':'')+

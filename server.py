@@ -4,10 +4,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 from pathlib import Path
 import socket, threading, shutil, collections
-import storage, lab, fieldcheck, notify
-import json, os, re, secrets, signal, sqlite3, time
+import storage, lab, fieldcheck, notify, updates
+import json, os, re, secrets, signal, sqlite3, sys, time
 
-VERSION = '2.8.0'
+VERSION = '2.9.0'
 ROOT = Path(__file__).resolve().parent
 KEY = os.environ.get('SENSOR_KEY','').encode()
 if len(KEY) < 16:
@@ -41,6 +41,7 @@ with closing(sqlite3.connect(DB)) as db:
 
 def config(db):
     return dict(archived=list(db.execute('select kind,name from archived')),
+                labels=dict(db.execute('select sensor,label from identities')),
                 rules={n:[l,t] for n,l,t in db.execute('select * from rules')},
                 projects=dict(db.execute('select id,name from projects order by id')),
                 owners=dict(db.execute('select sensor,project from owners')),
@@ -55,6 +56,27 @@ def change(db, data):
         raise lab.Conflict('Projects were changed in another window. Close this and start again to see the current ones.')
     project = data.get('project')
     action = data.get('action')
+    if action=='identify':
+        n=data['sensor']
+        lab.known(db,n)
+        check(type(project) is int and project in state['projects'])
+        label=lab.text(data['label'],48)
+        check(label,'Enter a display name of 1 to 48 characters.')
+        names=set(state['owners']) | {name for name, in db.execute('select name from boards')}
+        names.update(state['labels'])
+        if any(k!=n and state['labels'].get(k,k).casefold()==label.casefold() for k in names):
+            raise lab.NameTaken('Another sensor already uses this display name.')
+        model=data.get('model')
+        if re.fullmatch('SHT-[A-F0-9]{8}',n):
+            check(model in ('SHT4x','SHT41','SHT45'))
+            db.execute('update board_models set model=? where board in (select board from boards where name=?)',(model,n))
+        else:
+            check(model is None)
+        db.execute('insert or replace into identities values(?,?,?)',(n,label,model))
+        if project==state['owners'].get(n,1):
+            db.execute('update revision set version=version+1')
+            return project, config(db)
+        return change(db,dict(action='move',sensors=[n],project=project,revision=data['revision']))
     check(action in ('create', 'rename', 'move'))
     check(action == 'create' or (type(project) is int and project in state['projects']))
     if action in ('create','rename'):
@@ -69,6 +91,9 @@ def change(db, data):
     check(isinstance(sensors,list) and (action!='move' or sensors) and (action!='rename' or not sensors))
     check(all(isinstance(n,str) and re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,31}',n) for n in sensors),
           'Use letters, digits, dashes and underscores in sensor names.')
+    for n in sensors:
+        if re.fullmatch('SHT-[A-F0-9]{8}',n):
+            lab.known(db,n)
     if action!='create' and ('project',str(project)) in state['archived']:
         raise lab.Conflict('That project is archived. Restore it first.')
     lab.busy(db,now(),sensors,keep=project)
@@ -108,7 +133,7 @@ def latest(db):
 
 def history(db, start, end, step, current, project=1):
     out = {}
-    for name, last in current.items():
+    for name in current:
         params = (name, start, end, project)
         rows = storage.rows(db,name,project,start,end,step)
         edges = [db.execute('''select ts,t,h,ah from samples
@@ -177,7 +202,12 @@ def snapshot(db):
     slot=int((stamp-3600)//600)*600
     earlier={n:db.execute('''select round(st/n,3),round(sh/n,3),round(sa/n,3) from bins
         where project=? and id=? and width=600 and b=?''',(project,n,slot)).fetchone() for n,(project,_) in keys.items()}
-    return dict(now=stamp,checks=fieldcheck.active(db,stamp),nodes=current,boards=visible,**config(db),
+    muxes={chip:json.loads(state) for chip,state in db.execute('select * from muxes')}
+    for b in visible:
+        if 'port' in b['diag']:
+            mux=muxes[b['board'][:8]]
+            b['missing']=b['serial'] not in mux['ports']
+    return dict(now=stamp,checks=fieldcheck.active(db,stamp),nodes=current,boards=visible,muxes=muxes,**config(db),
         hourAgo={n:row for n,row in earlier.items() if row},
         recorded={k:v[0] for k,v in keys.items()},sampleIds={k:v[1] for k,v in keys.items()},**lab.brief(db))
 
@@ -187,6 +217,8 @@ condition=threading.Condition()
 generation=0
 messages=collections.deque(maxlen=128)
 writer=threading.Lock()
+updating=threading.Lock()
+restarting=threading.Event()
 
 def publish(db,reason):
     global generation
@@ -276,17 +308,47 @@ class API(BaseHTTPRequestHandler):
                 self.wfile.write(b'retry: 1500\ndata: '+initial+b'\n\n')
                 while True:
                     with condition:
-                        condition.wait_for(lambda:generation!=seen,timeout=6)
+                        condition.wait_for(lambda previous=seen:generation!=previous,timeout=6)
                         if generation-seen>len(messages): break
                         batch=[x for x in messages if x[0]>seen]
                     if not batch:
                         self.wfile.write(b'event: tick\ndata: '+str(now()).encode()+b'\n\n')
-                    for seen,body in batch:
+                    for number,body in batch:
+                        seen=number
                         self.wfile.write(b'data: '+body+b'\n\n')
         except (OSError,sqlite3.Error): return
 
+    def software(self,data):
+        if ADMIN==KEY:
+            return self.fail(403,'Set a separate operator key before using updates.')
+        if not updating.acquire(False):
+            return self.fail(409,'An update is already in progress.')
+        try:
+            if data=={'action':'check'}:
+                return self.answer(updates.check(VERSION)[0])
+            if data.get('action')!='install' or set(data)!={'action','commit'}:
+                return self.fail(400)
+            result=updates.prepare(VERSION,data['commit'],DB)
+            with writer:
+                updates.point('pending',result['commit'])
+                restarting.set()
+            try:
+                self.answer(result)
+                self.wfile.flush()
+            finally:
+                self.server.shutdown()
+        except updates.UpdateError as exc:
+            self.fail(503,str(exc))
+        except Exception as exc:
+            self.log_error('Update failed: %s',type(exc).__name__)
+            self.fail(503,'Update failed. Check GitHub connectivity, release files, free space and container logs.')
+        finally:
+            updating.release()
+
     def do_POST(self):
-        if self.path not in ('/sample', '/event', '/projects', '/discover','/control','/backup','/notify'):
+        if restarting.is_set():
+            return self.fail(503,'Logger restarting. Retry shortly.')
+        if self.path not in ('/sample', '/event', '/projects', '/discover','/control','/backup','/notify','/update'):
             return self.fail(404)
         if not secrets.compare_digest(self.headers.get('X-Key', '').encode(), KEY if self.path=='/sample' else ADMIN):
             return self.fail(403,'Wrong key. Use '+('SENSOR_KEY' if self.path=='/sample' else 'ADMIN_KEY')+' from sensor.env.')
@@ -298,6 +360,8 @@ class API(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data,dict):
                 raise ValueError()
+            if self.path=='/update':
+                return self.software(data)
             if self.path == '/discover':
                 if not search_lock.acquire(False):
                     return self.fail(429)
@@ -310,6 +374,11 @@ class API(BaseHTTPRequestHandler):
                         warning = 'LAN broadcast unavailable. Showing recent reports.'
                     with closing(sqlite3.connect(DB)) as db:
                         for board,device in recent(db).items():
+                            if 'port' in device['diag']:
+                                row=db.execute('select state from muxes where chip=?',(board[:8],)).fetchone()
+                                if not row or device['serial'] not in json.loads(row[0])['ports']: continue
+                                board=board[:8]+'-'+str(device['diag']['port'])
+                                device['board']=board
                             if board in found:
                                 device['via']='LAN + reporting'
                             found[board]=device
@@ -327,6 +396,7 @@ class API(BaseHTTPRequestHandler):
             status,result=200,{}
             replay=False
             with writer,closing(sqlite3.connect(DB,timeout=10)) as db:
+                if restarting.is_set(): return self.fail(503,'Logger restarting.')
                 stamp=now()
                 with db:
                     db.execute('begin immediate')
@@ -340,6 +410,9 @@ class API(BaseHTTPRequestHandler):
                             (at,note,lab.whole(data.get('project',1)))).rowcount: status=409
                     elif self.path=='/control':
                         result=lab.control(db,data,stamp)
+                    elif 'mux' in data:
+                        result=storage.receive_scan(db,data,self.client_address[0],stamp)
+                        replay=any(d['history'] for d in data['channels'])
                     elif 'channels' in data:
                         storage.check(set(data)=={'channels'})
                         result=storage.receive_channels(db,data['channels'],self.client_address[0],stamp)
@@ -382,7 +455,8 @@ class API(BaseHTTPRequestHandler):
                 with closing(sqlite3.connect(DB)) as db:
                     db.execute('select version from revision').fetchone()
                     free=shutil.disk_usage(Path(DB).parent).free
-                    return self.answer(dict(version=VERSION,free=free,bytes=Path(DB).stat().st_size,
+                    return self.answer(dict(version=VERSION,release=ROOT.name if re.fullmatch('[0-9a-f]{40}',ROOT.name) else None,
+                        free=free,bytes=Path(DB).stat().st_size,
                         separateKeys=ADMIN!=KEY,notify=dict(notify.status,on=bool(notify.URL))))
             except (sqlite3.Error,OSError): return self.fail(503)
         if url.path not in ('/live','/data','/log.csv','/lab','/bundle.zip','/checks'):
@@ -445,6 +519,7 @@ class API(BaseHTTPRequestHandler):
 
 def main():
     httpd=ThreadingHTTPServer((os.getenv('HOST','0.0.0.0'),int(os.getenv('PORT','8787'))), API)
+    updates.ready()
     # As a container's first process Python ignores SIGTERM unless it is handled, so
     # `docker stop` used to wait ten seconds and then kill the collector.
     for name in (signal.SIGTERM,signal.SIGINT):
@@ -453,8 +528,11 @@ def main():
     if notify.URL: threading.Thread(target=notify.worker,daemon=True).start()
     print('The Desert Tabby',VERSION,'listening on port',httpd.server_port,flush=True)
     httpd.serve_forever()
+    httpd.server_close()
     # Let a write in progress finish before the process ends.
     with writer: print('Stopped cleanly',flush=True)
+    if restarting.is_set():
+        os.execv(sys.executable,[sys.executable,'-Bu',os.environ['TABBY_LAUNCHER'],'launch'])
 
 
 if __name__ == '__main__':

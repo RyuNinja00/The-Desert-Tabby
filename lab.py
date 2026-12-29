@@ -21,7 +21,7 @@ def text(value,length=80):
 def records(db,query,args=()):
     cur=db.execute(query,args)
     keys=[x[0] for x in cur.description]
-    return [dict(zip(keys,row)) for row in cur]
+    return [dict(zip(keys,row,strict=True)) for row in cur]
 
 def brief(db):
     open_runs={p:dict(json.loads(raw),rid=rid,started=start) for rid,p,start,raw in

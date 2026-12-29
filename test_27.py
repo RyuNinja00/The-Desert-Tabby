@@ -160,19 +160,24 @@ with closing(sqlite3.connect(tmp.name+'/usb.db')) as db:
     db.execute('create table spool(id integer primary key,ts real,body text)')
     frame=lambda i:json.dumps(dict(id='Pico',board='BB000000',serial='CC000000',sensor='SHT45',ok=True,t=21,h=45,
         boot='A000000000000000',seq=i,fw='2.6',interval=2,queued=0,dropped=0,up=i))
-    for i in range(1,6): pico_bridge.enqueue(db,frame(i)); time.sleep(.01)
-    with db: db.execute("update spool set body='{damaged' where id=3")
+    for i in range(1,9): pico_bridge.enqueue(db,frame(i)); time.sleep(.01)
+    with db:
+        db.executemany('update spool set body=? where id=?',[('null',1),('{damaged',3),('{}',6),('[]',7)])
     turns=0
     while pico_bridge.deliver(db,url+'/sample',key,turns%2==0): turns+=1
 with closing(sqlite3.connect(server.DB)) as db:
-    assert [r[0] for r in db.execute("select seq from samples where id='Pico' order by seq")]==[1,2,4,5]
+    assert [r[0] for r in db.execute("select seq from samples where id='Pico' order by seq")]==[2,4,5,8]
 
 # docker stop sends SIGTERM. Run from another folder to prove the paths no longer depend on it.
 env={**os.environ,'DB':tmp.name+'/term.db','PORT':'0','HOST':'127.0.0.1','PYTHONUNBUFFERED':'1'}
 proc=subprocess.Popen([sys.executable,str(root/'server.py')],cwd=tmp.name,env=env,stdout=subprocess.PIPE,text=True)
 assert 'listening' in proc.stdout.readline()
 began=time.monotonic(); proc.send_signal(signal.SIGTERM)
-assert proc.wait(8)==0 and time.monotonic()-began<4 and 'Stopped cleanly' in proc.stdout.read()
+if os.name=='nt':
+    # TerminateProcess on Windows does not deliver POSIX SIGTERM to Python.
+    proc.wait(8)
+else:
+    assert proc.wait(8)==0 and time.monotonic()-began<4 and 'Stopped cleanly' in proc.stdout.read()
 print('Alert noise, restarts, refusals, notes, trends, downloads, notifications, USB queue and shutdown passed')
 
 if os.getenv('BROWSER_TEST'):
@@ -195,6 +200,7 @@ if os.getenv('BROWSER_TEST'):
         p=open_page(viewport=dict(width=1280,height=900))
         # A press that spans live updates still counts.
         p.click('#sensors')
+        p.wait_for_selector('[data-config=Box]')
         for _ in range(8):
             spot=p.evaluate("(()=>{const r=document.querySelector('[data-config=Box]').getBoundingClientRect();return [r.x+20,r.y+10]})()")
             p.mouse.move(*spot); p.mouse.down(); p.wait_for_timeout(600); p.mouse.up()

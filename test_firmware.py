@@ -94,41 +94,29 @@ with sync_playwright() as p:
     page.select_option('#fwBoard','esp32')
     local_file('esp32')
     page.check('#fwMux')
-    page.click('#fwBuild')
-    assert 'at least one' in page.inner_text('#fwStatus')
-    page.click('#muxPreset')
+    assert page.is_hidden('#fwName') and page.is_hidden('#fwSensor')
+    assert page.input_value('#muxAddr')=='112' and page.locator('#muxName0').count()==0
+    page.select_option('#fwInterval','10')
     for width in (320,375,768,1320):
         page.set_viewport_size({'width':width,'height':900})
         assert page.evaluate('document.body.scrollWidth<=innerWidth'),width
-    page.fill('#muxName1','Fridge-Upper')
-    page.click('#fwBuild')
-    assert 'unique' in page.inner_text('#fwStatus')
-    page.click('#muxPreset')
     with page.expect_download() as item:page.click('#fwBuild')
     assert 'TCA9548A' in item.value.suggested_filename
     raw=item.value.path().read_bytes()
-    assert b'TABBYM1' in raw[:0x190000]
-    cfg=raw[0x190000:0x190000+788]
-    assert cfg[:8]==b'TABBYM1\0' and list(cfg[423:428])==[21,22,68,10,112]
+    assert b'TABBYA1' in raw[:0x190000]
+    cfg=raw[0x190000:0x190000+512]
+    assert cfg[:8]==b'TABBYA1\0' and list(cfg[423:428])==[21,22,68,10,112]
     assert zlib.crc32(cfg[:508])==int.from_bytes(cfg[508:512],'little')
-    assert zlib.crc32(cfg[512:784])==int.from_bytes(cfg[784:],'little')
-    for i,model in enumerate([41,45,41,45,41,41,0,0]):
-        off=512+i*34
-        assert cfg[off]==model
-        assert cfg[off+1:off+34].split(b'\0')[0].decode()==page.input_value('#muxName'+str(i))
+    assert cfg[318:366]==b'f'*48 and not raw[0x190200:].strip(b'\xff')
     if os.getenv('TEST_EXPORT'):(Path(os.environ['TEST_EXPORT'])/'mux.profile').write_bytes(cfg)
     page.select_option('#muxAddr','119')
     assert page.is_hidden('#fwAgain')
-    page.select_option('#muxModel0','0')
-    page.select_option('#muxModel7','45')
-    page.fill('#muxName7','Last-Port')
     with page.expect_download() as item:page.click('#fwBuild')
-    cfg=item.value.path().read_bytes()[0x190000:]
-    assert cfg[427]==119 and cfg[512]==0 and cfg[750:761]==bytes([45])+b'Last-Port\0'
+    assert item.value.path().read_bytes()[0x190000+427]==119
     page.select_option('#fwBoard','esp32c61')
     assert page.is_hidden('#muxSettings') and not page.is_checked('#fwMux')
     local_file('esp32c61')
-    print('Verified mixed six-probe and sparse TCA9548A downloads',flush=True)
+    print('Verified automatic TCA9548A downloads',flush=True)
     assert not any(body or 'sample-pass' in dest or 'Desk%20WiFi' in dest for dest,body in requests)
     if page.url.startswith('file:'):assert all(dest.startswith('file:') for dest,_ in requests)
     else:
@@ -141,22 +129,19 @@ with sync_playwright() as p:
     assert page.locator('#fwPassword').input_value()==''
     assert page.locator('#fwKey').input_value()==''
     if not page.url.startswith('file:'):
-        # Rebuilding from a channel must not silently replace its siblings with a direct profile.
+        # Rebuilding from an automatically discovered serial preserves the switch address.
         from urllib.request import Request
-        channels=[dict(id='Wine'+str(i),board='ABCDEF12-'+str(i),serial='1234567'+str(i),
-                       boot='0123456789ABCDEF',sensor=model,ok=True,t=20,h=15,seq=1,interval=10,signal=-51)
-                  for i,model in [(0,'SHT41'),(7,'SHT45')]]
-        with urlopen(Request(url+'/sample',json.dumps(dict(channels=channels)).encode(),{'X-Key':'f'*48})) as response:
-            assert json.load(response)=={'accepted':129}
+        channels=[dict(id='SHT-1234567'+str(i),board='ABCDEF12-'+str(i),serial='1234567'+str(i),
+                       boot='0123456789ABCDEF',sensor='SHT4x',ok=True,t=20,h=15,seq=1,interval=10,signal=-51,history=[])
+                  for i in range(8)]
+        req=Request(url+'/sample',json.dumps(dict(mux=115,errors=0,channels=channels)).encode(),{'X-Key':'f'*48})
+        with urlopen(req) as response: assert json.load(response)=={'accepted':255}
         page.click('#sensors')
-        page.click('[data-more="Wine7"]')
+        page.click('[data-more="SHT-12345677"]')
         assert 'TCA9548A channel' in page.inner_text('#manageGrid')
-        page.click('[data-build="Wine7"]')
-        assert page.is_checked('#fwMux') and page.is_visible('#muxAddressHint')
-        assert page.input_value('#muxModel0')=='41' and page.input_value('#muxModel7')=='45'
-        assert page.input_value('#muxName0')=='Wine0' and page.input_value('#fwInterval')=='10'
-        page.select_option('#muxAddr','112')
-        assert page.is_hidden('#muxAddressHint')
+        page.click('[data-build="SHT-12345677"]')
+        assert page.is_checked('#fwMux') and page.input_value('#muxAddr')=='115'
+        assert page.input_value('#fwInterval')=='10'
     assert not errors,errors
     browser.close()
 

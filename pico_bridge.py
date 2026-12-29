@@ -11,7 +11,7 @@ import urllib.request
 
 def parse(line):
     sample = json.loads(line)
-    if not isinstance(sample, dict) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,31}', str(sample.get('id',''))):
+    if not isinstance(sample, dict) or not isinstance(sample.get('id'),str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,31}',sample['id']):
         raise ValueError('Unexpected node name')
     # Do not allow a serial device to choose the URL, key or request type.
     payload = {k:sample[k] for k in ('id','board','serial','sensor','ok')}
@@ -44,6 +44,18 @@ def enqueue(db,line):
         dropped=db.execute('delete from spool where id<=(select max(id)-3600 from spool)').rowcount
     if dropped: print('Queue full. Dropped oldest frame.',flush=True)
 
+def queued(raw):
+    # A damaged row can be valid JSON. Check before merging it into a good batch.
+    item=json.loads(raw)
+    if not isinstance(item,dict) or not all(k in item for k in ('id','serial','boot','board','sensor','ok','seq')):
+        raise ValueError('Incomplete queued frame')
+    if type(item['seq']) is not int or type(item['ok']) is not bool:
+        raise ValueError('Invalid queued frame')
+    if item['ok'] and not all(k in item for k in ('t','h')):
+        raise ValueError('Incomplete queued reading')
+    json.dumps(item,allow_nan=False)
+    return item
+
 def deliver(db,endpoint,key,prioritize=True):
     # Give a new USB reading a path past the backlog, even after a long outage.
     # Alternate with oldest-first service to avoid starving a previous boot.
@@ -54,9 +66,9 @@ def deliver(db,endpoint,key,prioritize=True):
     if not latest: return False
     index,at,raw=latest if prioritize and now-latest[1]<12 else first[0]
     try:
-        item=json.loads(raw)
+        item=queued(raw)
         item['age_ms']=max(0,round(1000*(now-at)))
-    except (ValueError,TypeError):
+    except (ValueError,TypeError,OverflowError,RecursionError):
         # Remove only the damaged entry. Left in place it would block every newer reading.
         print('Skipping an unreadable queued frame',flush=True)
         with db: db.execute('delete from spool where id=?',(index,))
@@ -66,11 +78,13 @@ def deliver(db,endpoint,key,prioritize=True):
     history=[]
     for old_id,old_time,old_raw in first[:6]:
         if old_id>=index: break
-        try: old=json.loads(old_raw)
-        except ValueError: break
+        try:
+            old=queued(old_raw)
+            elapsed=round((at-old_time)*1000)
+        except (ValueError,TypeError,OverflowError,RecursionError):
+            break
         if any(old.get(k)!=item.get(k) for k in ('boot','board','id','sensor')): break
         if not (type(old['seq']) is int and type(item['seq']) is int and old['seq']<item['seq']): break
-        elapsed=round((at-old_time)*1000)
         if not 0<elapsed<=604800000 or now-old_time>604800: break
         history.append([old['seq'],elapsed,old.get('t',0),old.get('h',0),old['serial'],old['ok']])
         ids.append(old_id)

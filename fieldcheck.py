@@ -71,7 +71,7 @@ def integrity(db, project, name, period, start, end):
         sequences.clear()
     missing=sum(hi-lo+1-n for lo,hi,n in sequences.values())
     boots={}
-    for chip,boot in sequences:
+    for chip,_ in sequences:
         boots[chip]=boots.get(chip,0)+1
     restarts=sum(n-1 for n in boots.values())
     issues=[]

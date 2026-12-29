@@ -1,10 +1,12 @@
-# The Desert Tabby 2.8.0 | Multi-project humidity monitor
+# The Desert Tabby 2.9.0 | Multi-project humidity monitor
 
 Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
 
 **[Install on Unraid from the command line](#1-start-the-logger-on-unraid)** · [Upgrade an existing logger](#upgrade-an-existing-installation-first) · [Download the current source ZIP](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)
 
-**New in 2.8** · Connect one TCA9548A to an original ESP32 DevKit V1 (WROOM-32) and log up to eight SHT41 or SHT45 probes. The [six-probe wine fridge preset](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) uses four SHT41s and two SHT45s. Update the logger and dashboard together with the firmware folder before flashing the board. Existing single-probe boards can keep their firmware.
+**New in 2.9** · Flash one WROOM-32 to [automatically scan eight TCA9548A channels](FIRMWARE.md#tca9548a-on-esp32-devkit-v1). Open **Sensors** to give each probe a name like `Upper Fridge`, choose SHT41 or SHT45 and assign its project. Move a probe to a different port and its history, alerts and calibration follow its serial number. [Software updates](#update-from-settings) are now available in Settings.
+
+**Coming from 2.8?** Run the [Unraid upgrade](#upgrade-an-existing-installation-first) once, then rebuild and flash your multiplexed ESP32. Previous channel names remain separate historical streams. Automatic probe IDs start new streams. Set the display names, models, projects, limits and calibration for the newly discovered probes. Direct single-probe boards do not need reflashing for this feature.
 
 **From 2.7** · A status line tells you at a glance whether every sensor is fine. Cards show the change over the last hour, and limits are set directly on the card. Notes can be backdated, corrected and deleted. Alerts can reach your phone. There is a dark mode, a °F option and a phone layout with the main pages at the bottom of the screen. Several alert, live-update and USB bridge faults are fixed. Existing 2.6 boards need no reflash.
 
@@ -22,7 +24,7 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 
 ## Preview before installing
 
-Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` from a separate source checkout to create `The-Desert-Tabby-2.8.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` from a separate source checkout to create `The-Desert-Tabby-2.9.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
 
 ## 1. Start the logger on Unraid
 
@@ -62,9 +64,11 @@ Paste the whole block, including the parentheses. It checks for an existing inst
 )
 ```
 
-Expect **Tabby 2.8.0 ready on port 8787**. The container is named `the-desert-tabby` and restarts unless stopped. The logger stores readings in `/mnt/user/appdata/TheDesertTabby/data/readings.db`. [Continue to the checks](#check-the-logger).
+Expect **Tabby 2.9.0 ready on port 8787**. The container is named `the-desert-tabby` and restarts unless stopped. The logger stores readings in `/mnt/user/appdata/TheDesertTabby/data/readings.db`. [Continue to the checks](#check-the-logger).
 
 ### Upgrade an existing installation first
+
+For the first upgrade to 2.9, run the commands in the **Unraid terminal**. A Docker restart alone cannot add the new launcher and release folder. Finish any active experiment or sensor check first. The commands below install the published version on `main`. The in-app checker needs the 2.9 release manifest on that branch. For a pre-merge trial, replace the archive URL with the tarball for the reviewed commit, `https://github.com/RyuNinja00/The-Desert-Tabby/archive/COMMIT_SHA.tar.gz`, using the full commit ID.
 
 Find the old container and its host paths, including stopped containers. Replace the name in the second command if needed.
 
@@ -93,18 +97,30 @@ Allow space for a full backup and SQLite migration. Test a copy first for a larg
     echo "Another container already uses the-desert-tabby."
     exit 1
   fi
-  grep -Eq '^SENSOR_KEY=[!-~]{16,96}$' "$app/sensor.env" || { echo "Check SENSOR_KEY in sensor.env"; exit 1; }
+  envfile="$app/sensor.env"
+  if [[ $(grep -c '^SENSOR_KEY=' "$envfile") != 1 ]] || ! grep -Eq '^SENSOR_KEY=[!-~]{16,96}$' "$envfile"; then
+    echo "Check SENSOR_KEY in sensor.env"
+    exit 1
+  fi
+  if grep -q '^ADMIN_KEY=' "$envfile"; then
+    if [[ $(grep -c '^ADMIN_KEY=' "$envfile") != 1 ]] || ! grep -Eq '^ADMIN_KEY=[!-~]{16,96}$' "$envfile" ||
+       [[ $(sed -n 's/^SENSOR_KEY=//p' "$envfile") == "$(sed -n 's/^ADMIN_KEY=//p' "$envfile")" ]]; then
+      echo "Check for one separate ADMIN_KEY in sensor.env"
+      exit 1
+    fi
+  fi
   stage=$(mktemp -d)
   trap 'rm -rf -- "$stage"' EXIT
   curl -fsSL https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.tar.gz |
     tar -xz -C "$stage" --strip-components=1
   cd "$stage"
-  files=(server.py fieldcheck.py storage.py lab.py notify.py backup.py index.html install.sh)
+  files=(server.py fieldcheck.py storage.py lab.py notify.py updates.py backup.py index.html install.sh release.json README.md FIRMWARE.md HANDOFF.md)
   templates=(firmware/*.json)
   if (( ${#templates[@]} < 12 )); then echo "Incomplete firmware folder"; exit 1; fi
   for file in "${files[@]}" "${templates[@]}" firmware/esp32.json; do
     test -s "$file" || { echo "Missing $file"; exit 1; }
   done
+  grep -q '"mux":2' firmware/esp32.json || { echo "Expected a 2.9 automatic ESP32 template"; exit 1; }
   bash -n install.sh
   docker image inspect python:3.12-alpine >/dev/null 2>&1 || docker pull python:3.12-alpine
 
@@ -122,6 +138,14 @@ Allow space for a full backup and SQLite migration. Test a copy first for a larg
 
 Keep the verified archive private and copy it off the server. Save the path printed after `Verified backup` for [recovery](#recovery).
 
+### Update from Settings
+
+Once you have installed 2.9 with `install.sh`, open **Settings → Software updates → Check for updates**. Enter the operator key if prompted. The check contacts GitHub only when requested. It compares the running version with the numbered release on `main`. A newer compatible version enables **Update to …**. Confirm when logging can pause briefly.
+
+The updater downloads the specific commit shown, checks the release manifest, tests startup, saves a verified SQLite snapshot under `releases/before-*.db`, and restarts the app inside the container. The dashboard reloads on success. Check the version, the most recent reading and available storage. Keep a separate backup of the app folder and `sensor.env`. Old downloads and snapshots use disk space.
+
+The button updates the logger, web interface and bundled firmware templates. It leaves flashed boards, the Docker base image, container mounts and environment alone. Use the terminal for changes to the installer or container layout. The container has no Docker socket. Keep `releases/` private and writable only by the service and trusted administrators. The updater trusts the project's GitHub `main` branch over HTTPS. Allow outbound HTTPS to `api.github.com`, `raw.githubusercontent.com` and `codeload.github.com` for updates.
+
 ### Check the logger
 
 Use the actual install folder below. These checks compare the running dashboard and ESP32 template with the downloaded files, even when two builds share a version number.
@@ -132,13 +156,16 @@ Use the actual install folder below. These checks compare the running dashboard 
   cd /mnt/user/appdata/TheDesertTabby
   curl -fsS http://127.0.0.1:8787/health
   echo
+  # Use the active downloaded release after an in-app update.
+  release=$(docker exec the-desert-tabby python -c 'import json,urllib.request as u; print(json.load(u.urlopen("http://127.0.0.1:8787/health"))["release"] or "")')
+  if [[ $release =~ ^[0-9a-f]{40}$ ]]; then cd "releases/$release"; fi
   curl -fsS http://127.0.0.1:8787/ | cmp - index.html
   curl -fsS http://127.0.0.1:8787/firmware/esp32.json | cmp - firmware/esp32.json
   echo "Dashboard and ESP32 template match."
 )
 ```
 
-Look for `"version":"2.8.0"`, `"separateKeys":true` and positive `free` bytes. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
+Look for `"version":"2.9.0"`, `"separateKeys":true` and positive `free` bytes. A subsequent update shows its newer version and commit in `release`. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
 
 Open `http://YOUR-UNRAID-IP:8787/` on your LAN. “Waiting for the first reading” is normal on a fresh install.
 
@@ -157,6 +184,9 @@ Copy the output into **Firmware → Sensor key**. The command already strips `SE
 The dashboard uses a separate **operator key** for edits, device searches and backups. To retrieve it privately, run the same command with `ADMIN_KEY` in place of `SENSOR_KEY`. Keep both keys out of screenshots and never put the operator key in firmware.
 
 ### Recovery
+
+- **Update check or download failed.** Check the GitHub connection, free space and `docker logs --tail 50 the-desert-tabby`. A failed verification leaves the running version untouched. If the new process exits before opening the server, the next container start uses the previous selection. If needed, use `docker start the-desert-tabby` and verify `/health`. A database change may require restoring a matching backup.
+- **Return to the installed base version.** Stop the container, back up the whole stopped folder, and move the `releases/current` and `releases/pending` files aside if present. Before starting the container, restore the matching database from a verified snapshot if the schema changed. Keep later readings separately.
 
 - **Backup failed before container removal.** The old files and container are still in place. Use `docker start the-desert-tabby` with the original name to resume logging while you investigate.
 - **Container missing.** Confirm with `docker ps -a`. Back up the whole app folder first. If the matching code, `sensor.env` and `data/` are intact, change into that folder and run `bash install.sh`. If recordings exist but the key file is missing, restore the original `sensor.env` first.
@@ -179,10 +209,11 @@ Use short wires and a breakout with I²C pull-ups to 3.3 V. Never apply 5 V to t
 
 ## 3. Build and flash each controller
 
-1. Open **Firmware** on the live dashboard. To prefill a reserved name, open **Sensors** and press **Build firmware** on its card. Choose the controller, sensor and sample interval. For the [six-probe fridge](FIRMWARE.md#tca9548a-on-esp32-devkit-v1), select **ESP32 DevKit V1 · WROOM-32 → Use a TCA9548A multiplexer → Wine fridge preset · 6 probes**.
-2. Give each probe a unique name without spaces. For example, use `Upper-Fridge` or `Upper_Fridge` for CH 0. The preset uses `Fridge-Upper`.
-3. For Wi-Fi boards, enter your Wi-Fi credentials, the logger's LAN address in **Server URL** (for example, `http://192.168.1.50:8787`) and the [sensor key from Unraid](#get-the-sensor-key-on-unraid). The builder adds `/sample`. Standard Picos require the USB bridge on a connected host.
-4. Press **Build & download**. Follow the displayed instructions to flash the full ESP binary at address zero or copy the Pico UF2 in BOOTSEL mode. See [the firmware guide](FIRMWARE.md) for commands and verification.
+1. Open **Firmware** and select your exact controller. For a [multiplexer](FIRMWARE.md#tca9548a-on-esp32-devkit-v1), choose **ESP32 DevKit V1 · WROOM-32 → Auto-detect probes on a TCA9548A multiplexer**. Check the switch address (usually 0x70) and choose the reading interval. No channel list is needed.
+2. For a direct sensor, select its model and enter a unique hardware ID without spaces, such as `Upper-Fridge`. Use **Sensors → Build firmware** to prefill an existing ID. You can change the display name later.
+3. For Wi-Fi, enter your 2.4 GHz credentials, the logger's LAN address in **Server URL** (for example, `http://192.168.1.50:8787`) and the [sensor key from Unraid](#get-the-sensor-key-on-unraid). Replace a prefilled Tailscale address with your LAN address. The builder adds `/sample`. Standard Picos use the USB bridge.
+4. Press **Build & download**. Follow the [flashing instructions](FIRMWARE.md#flash-one-esp-board). Flash the ESP32 once for all eight ports.
+5. Open **Sensors**. Each switch shows CH 0–7. Choose a connected probe, enter a display name such as **Upper Fridge**, select its model from the physical label and choose a project. Save with the operator key. New probes start as SHT4x in the first project. Earlier readings stay in the project that received them.
 
 Keep Wi-Fi downloads private. They contain the password and sensor key. Delete them after flashing.
 
@@ -200,17 +231,19 @@ Copy `TurtleNode/settings.h.example` to `TurtleNode/settings.h` before opening t
 ## Manage projects and sensors
 
 - Use ＋ Project beside the project tabs. Name the project, choose existing sensors or reserve a name, review the move, then create it. You can start empty. Tabs scroll sideways when there are many. A red dot on a tab means one of its sensors needs attention. Settings can rename the selected project.
-- Devices have one current project. Unreserved devices first report to the original project even after you rename it. For a new installation, reserve the exact firmware nodeName before powering up a board if you want the first sample in another project.
+- Use **Edit probe** or **Rename** to change a display name without changing the underlying ID. Raw CSV uses stable IDs. Devices have one current project. Unreserved devices first report to the original project even after you rename it. For a direct probe, reserve the exact firmware nodeName before powering up a board if you want the first sample in another project.
 - Press Sensors for all monitored boards, including offline and reserved boards. Type a sensor or project name, or filter by project. Press **Move** under a card to change its project. Your browser's back button returns to the project. The board appears as waiting until it submits a reading in the new project. A connector failure or power loss does not move past data.
 - Changing the project affects future readings. Earlier samples, notes and exports remain in the original project. It is normal for a moved sensor to appear in that project's history after it has left the live cards. Project filters separate data, not access permissions.
-- Use ADMIN_KEY for project changes, discovery and notes. It stays in page memory until a reload, and your password manager can fill it in. Changes on the server are shared between browsers. Settings, device limits, and the most recently opened project are local to a browser. Changing a view setting does not change firmware sampling or retention.
+- Use ADMIN_KEY for project changes, discovery and notes. It stays in page memory until a reload, and your password manager can fill it in. Changes on the server are shared between browsers. Appearance, display preferences and the most recently opened project are local to a browser. Saved alert rules and sensor labels are shared. Changing a view setting does not change firmware sampling or retention.
 - Settings include light or dark appearance, °C or °F, compact cards, chart height and the default range. The offline timeout and live-data check are under Advanced. °F changes only what is on screen. Exports, calibration offsets and stored readings stay in °C. Saving settings returns the chart to the latest time. Changes to the graph metric and window are remembered when switching tabs within the open page.
 
 ## Find devices
 
+Multiplexed probes appear automatically under **Sensors** as soon as the server receives a scan. No search is necessary. If you replace a probe, its new serial gets a new stream. The displaced probe appears as missing until it returns or you archive it. Power down before rewiring. A disconnected switch or incorrect address produces a switch error.
+
 1. Start with a board running the included firmware on the same IPv4 LAN, or a USB Pico with its bridge running. The attached SHT41 or SHT45 is a wired I²C device at 0x44. Wireless controllers answer LAN queries. USB boards appear through recent reports. A bare board, an unpowered sensor, and unrelated firmware cannot answer this protocol.
 2. Open Sensors → Find devices → Search now. The server broadcasts a short discovery query to UDP port 8788 for roughly three seconds. It merges results with authenticated board reports received in the previous 45 seconds. The browser does not need to be on the board's Wi-Fi if it can access the server privately.
-3. Check the board ID, IP, signal and SHT4x serial. A wiring fault still permits detection of the controller. LAN results are unauthenticated hints. Confirm the printed board ID in Serial Monitor. Assigning a result reserves the nodeName for incoming readings. It does not write Wi-Fi credentials, the server address or the sensor key onto hardware. A LAN-only result may be configured for another server.
+3. Check the board ID, IP, signal and SHT4x serial. A direct board can answer with a wiring fault. Automatic discovery lists only identified probes. Check the switch map for a missing probe or switch error. LAN results are unauthenticated hints. Confirm the printed board ID in Serial Monitor. Assigning a result reserves the nodeName for incoming readings. It does not write Wi-Fi credentials, the server address or the sensor key onto hardware. A LAN-only result may be configured for another server.
 4. A duplicate ID warning refers to two board or channel IDs reporting the same nodeName. Give one a unique name and wait 45 seconds. Same-name reports from two current v2 chips are rejected with HTTP 409 while both remain active. If the board is missing, check guest Wi-Fi isolation, separate VLANs, host firewall and firmware. Search only reaches the local broadcast segment. Unraid with several interfaces may send broadcasts over the default route only. A configured device can still report via HTTP.
 5. Firmware responds to same-subnet discovery queries with node name, board ID, sensor serial, health and signal. It never includes the password or key in UDP. Use only on a trusted LAN. The new installer uses Docker host networking for broadcasts. The UI listens on TCP 8787 on the host interfaces. Keep it off the public internet. To use bridge mode instead, replace --network host in install.sh with -p 8787:8787. Recent HTTP check-ins work this way but direct LAN discovery may not.
 
@@ -243,6 +276,7 @@ The collector can send a message when a problem starts and another when it clear
 
 3. Recreate the container so that it reads the new line. Your recordings stay in `data/`.
 
+       cd /mnt/user/appdata/TheDesertTabby
        docker stop the-desert-tabby && docker rm the-desert-tabby && bash install.sh
 
 4. Open **Alerts → Send a test message**.

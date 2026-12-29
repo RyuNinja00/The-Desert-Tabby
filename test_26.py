@@ -58,7 +58,7 @@ assert read()['nodes']['Inside'][2]==16
 server.now=lambda:base+10
 push(11,ok=False)
 for age in (46,61,181):
-    server.now=lambda:base+10+age
+    server.now=lambda age=age:base+10+age
     assert read()['boards'][0]['ok'] is False
 with closing(sqlite3.connect(server.DB)) as db,db:
     storage.watchdog(db,server.now(),server.latest(db))

@@ -1,0 +1,25 @@
+{
+  "version": "2.9.0",
+  "format": 1,
+  "files": {
+    "server.py": "84dde11fc1f7249ddaf20f03a3c7765b22dd94afedac351fd629f69b5ca135d1",
+    "storage.py": "89c4b74c8ce0c3afd54a0d65eb89511a0f791d0db0728c35496a898dece52a55",
+    "lab.py": "90f028012f21b0f9f50f24deb3cdc59413b8df51acdaac45125d9dce80baa8dc",
+    "fieldcheck.py": "b6a77eb869db998dce80ed7dd7972caa8346b09e7ef441ef2359543de374e3c0",
+    "notify.py": "8f228f215ce4497e9665628032bee0a7b34f77076606f4168fb3f8625e835d9b",
+    "updates.py": "0dbb39cf841eae664f05ccb2a2c2c3b2a62f61dac82b8c4422da2b1202358624",
+    "index.html": "73ff61e156f348f84375d2ebdc81a71dc1fc5632e126f0cf3927c180c76e5494",
+    "firmware/esp8266.json": "cba4fb91f58a95744733741014b6bc628f17bef5b04b7b29258d27a7f3107056",
+    "firmware/esp32.json": "3ad3059743fce7f0e13dc792c5395a5963c76be663faa0f28b542c48d49fca36",
+    "firmware/esp32c2.json": "ac9370c0c7fb85f3a2beacd11ebca14586d16e55cd468c987130ba4453c4b54c",
+    "firmware/esp32c2_26.json": "a8d7c7023df14076a6f7722d804158d652c69ff2b0afbcc6b5d006fc9ab0b3cd",
+    "firmware/esp32c3.json": "d606a94389858bc93e7ad5b1e9a1b054a7d7f1fbec19ac73ab8fcd43c40cdd2e",
+    "firmware/esp32c5.json": "a7ac29bfc347750344f7c68da3ae37c2af055539e80fdea6d90fc1811072aabc",
+    "firmware/esp32c6.json": "ac20016a795f823e3a4d901db8aa9ef7de6ddc2809b6dfec38fcdc3c43efa823",
+    "firmware/esp32c61.json": "0075edc913dc04eadab9034164657af34eecb294736957a8ca78971168dd7907",
+    "firmware/pico.json": "89114adc608aae4c846041fb216441149f36b2b179cc896ea587b2282e47df51",
+    "firmware/picow.json": "cfaac972c6c3bcdbf53542399c0bc3368cf18f67ec9ae68438fc68528ce0d8a6",
+    "firmware/pico2.json": "8c3c1008850295911d0addb5ff3571035e655792e60b6877fa6327b0d02935cd",
+    "firmware/pico2w.json": "6c545d92dcd82894489dcad7b9fdf503695ccfe30a6de4477da8a4d4057ace3b"
+  }
+}

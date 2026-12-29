@@ -17,7 +17,7 @@ def sync_bridge():
     code=base64.b64encode((ROOT/'pico_bridge.py').read_bytes()).decode()
     fresh,found=BRIDGE.subn(lambda m:m[1]+code,page)
     if found!=1: raise ValueError('Bridge download link not found in index.html')
-    if fresh!=page: PAGE.write_text(fresh,encoding='utf-8')
+    if fresh!=page: PAGE.write_text(fresh,encoding='utf-8',newline='\n')
     return fresh!=page
 
 def version():
@@ -27,6 +27,8 @@ def build():
     images={k:json.loads((ROOT/'firmware'/(k+'.json')).read_text()) for k in TARGETS}
     if any(v.get('version')!='2.6' or v['id']!=k for k,v in images.items()):
         raise ValueError('Rebuild mismatched firmware templates first')
+    if images['esp32'].get('mux')!=2:
+        raise ValueError('Rebuild the auto-discovery ESP32 template first')
     data=json.dumps(images,separators=(',',':')).replace('<',r'\u003c')
     notices=html.escape((ROOT/'THIRD_PARTY.txt').read_text(encoding='utf-8'))
     s=PAGE.read_text(encoding='utf-8')

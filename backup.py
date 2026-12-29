@@ -5,7 +5,7 @@ from pathlib import Path
 
 def verify(db):
     if db.execute('pragma integrity_check').fetchone()!=('ok',): raise ValueError('Integrity check failed')
-    if db.execute('pragma user_version').fetchone()[0]>26: raise ValueError('Newer schema')
+    if db.execute('pragma user_version').fetchone()[0]>29: raise ValueError('Newer schema')
     for table in ('samples','events'):
         print(table,db.execute('select count(*) from '+table).fetchone()[0])
     cols={row[1] for row in db.execute('pragma table_info(samples)')}

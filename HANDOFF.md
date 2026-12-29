@@ -1,4 +1,4 @@
-# The Desert Tabby 2.8.0 · engineering and operations handoff
+# The Desert Tabby 2.9.0 · engineering and operations handoff
 
 ## Start here
 
@@ -24,16 +24,17 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 | 2.6 | Paired enclosure comparisons, named runs, mass tracking, door recovery and serial-specific adjustment previews. |
 | 2.7 | Status line, card trends, editable notes, phone notifications, themes, °F display, address routing and the fixes below. |
 | 2.8 | WROOM-32 TCA9548A profile, independent channel histories and mixed-model wine fridge preset. |
+| 2.9 | Automatic eight-port scans, serial-based identity, editable display names and application updates. |
 
-**Compatibility matters.** The `TURTLELOG/2` discovery prefix, `TurtleNode` sketch folder, earlier browser storage keys and original installation paths are intentional. Renaming them without a migration would disconnect older devices, break the sketch layout or reset browser preferences. To upgrade an older container follow the README. No reflash is required for continued logging.
+## 2.9.0 discovery and updates
 
-## 2.8.0 multiplexer support
-
-- Update the collector, dashboard and firmware directory together. Rebuild the offline page with `python3 make_offline.py`. The legacy template format version is still 2.6. The ESP32 image also declares `mux: 1`. [Wiring, profile layout and bench checks](FIRMWARE.md#tca9548a-on-esp32-devkit-v1).
-- Each port appends a dash and its channel number to the eight-hex-digit chip ID. Discovery sends one reply per enabled port. The suffix persists in diagnostic and CSV identities. The database schema stays at 26. Names determine history, so keep port assignments stable and document probe swaps.
-- The ESP32 selects exactly one channel, checks the serial and measurement, then deselects all ports. A missing or invalid response produces a fault. A shared bus held low can still block every channel. No switch reset GPIO is required by the software.
-- A single POST /sample carries a channels array with one to eight reports from the same chip and boot. Each uses the existing frame format and its own 120-entry RAM queue, sequence and drop counter. One transaction and receipt time cover the sweep. Sequential reads are separated in time. The compact JSON response `{"accepted":63}` acknowledges ports 0–5 by bit position. A name conflict clears only that port's bit. Malformed batches roll back. Retries use existing board/boot/sequence deduplication.
-- Test on the bench before sealing. Real hardware and Unraid deployment remain unverified.
+- The [firmware guide](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) covers the 512-byte `TABBYA1` profile for the original ESP32. Only `firmware/esp32.json` needs rebuilding. Direct profiles still use the 2.6 template format.
+- `POST /sample` carries a switch address in `mux`, a switch fault bitmask in `errors` and exactly eight ordered `channels` sharing chip, boot and sequence. An all-zero serial with `ok=false` marks an unidentified port. Skip it while still draining prior frames. The acknowledgement mask is 255 after a complete commit. Old fixed-channel posts stay separate.
+- A physical port owns its RAM queue. Each queued frame carries the serial at capture. Store a stable stream ID `SHT-XXXXXXXX` and board key `chip-serial` with the original boot and sequence. Replayed samples, calibration, alerts, project ownership and reports use this ID. Never look up a past frame using the current port occupant. An unplugged probe stays in history. API snapshots include the latest port map, missing flags and display names.
+- Schema 29 adds `muxes` (last scan by chip) and `identities` (label and optional model by stable ID). The operator action `identify` edits these settings and may move the probe to a project in the same transaction. It does not rewrite history. Names from fixed-channel 2.8 boards do not automatically migrate to a serial ID.
+- The read-only bootstrap runs `updates.py launch`. A check uses the public GitHub main ref and reads a versioned manifest from that commit. Installation checks the ref again, extracts only known app files from the pinned ZIP, verifies SHA-256 values, tests a disposable database and snapshots the live database. The launcher consumes `pending` once and promotes the trial to `current` after binding HTTP. A failed trial leaves the previous selection. The launcher also checks downloaded files against the saved manifest before selecting them again. See [operator recovery](README.md#recovery).
+- To publish a compatible update, bump the numeric version in server.py, dashboard footer and docs. Generate any changed templates, run `python3 make_offline.py`, then `python3 updates.py manifest` and commit `release.json` with the matching files. A new installer, incompatible schema or different file list needs a manual upgrade and a new manifest format. GitHub main is the trusted source. Checksums protect against mixed files, not a compromised source repository. Do not include secrets or recordings.
+- Run `python3 test_29.py`, `python3 test_updates.py`, `python3 test_mux.py` and `BROWSER_TEST=1 python3 test_29.py` in addition to the existing checks. Verify on real Unraid and hardware before relying on a long experiment.
 
 ## 2.7.0 reliability and interface pass
 
@@ -108,7 +109,7 @@ The server, dashboard, installer and USB bridge changed. The compiled templates 
 | [.gitignore](.gitignore) | Excludes private settings, recordings, database sidecars, keys, bytecode and firmware build products. |
 | [fieldcheck.py](fieldcheck.py) | Per-project check windows, continuity assessment and check history. |
 | [test_fieldcheck.py](test_fieldcheck.py) | Clock-controlled tests and optional accelerated day and UI. |
-| [test_usb.py](test_usb.py) | Linux pseudo-terminal and HTTP recovery test. |
+| [test_usb.py](test_usb.py) | Linux pseudo-terminal or Windows byte pipe with HTTP outage recovery. |
 | [storage.py](storage.py) | Transactional conversion, sample validation, deduplication, summaries and offline detection. |
 | [lab.py](lab.py) | Operator actions, alert history, profiles, experiments, database backup and window ZIP. |
 | [TurtleNode/telemetry.h](TurtleNode/telemetry.h) | Shared C/C++ packet encoder, interval selection and bounded retransmission queue. |
@@ -122,7 +123,7 @@ Keep telemetry.h and settings.h.example in a clean checkout. Exclude personalize
 
 1. For example, the ESP8266 uses GPIO4 (D2) for SDA and GPIO5 (D1) for SCL. Its SHT41 or SHT45 is powered at 3.3 V and addressed at `0x44`. The board reads the serial with `0x89` and a high-precision measurement with `0xFD`. Each returned word has a CRC using polynomial `0x31` and initial value `0xFF`.
 2. The firmware requests the probe serial and a high-repeatability measurement, checking both word CRCs. Reading the serial each cycle preserves immediate swap detection. The profile's interval byte at offset 426 accepts 1, 2, 5 or 10 seconds. Unknown values use 2. An older flashed image retains its previous cadence.
-3. Wi-Fi sends a fresh reading plus at most six queued frames. After a successful response the board discards the sent backlog. Failure enqueues the fresh frame, evicting the oldest if all 120 slots are full. This is RAM only. A single failed response can be retried without duplicating an accepted sample. Retransmission relies on the 2.6 server contract.
+3. Wi-Fi sends a fresh reading plus at most six queued frames. After a successful response the board discards the sent backlog. Failure enqueues the fresh frame, evicting the oldest if all 120 slots are full. This is RAM only. A single failed response can be retried without duplicating an accepted sample. Direct profiles use the 2.6 server contract. Automatic switch scans require 2.9.
 4. The standard Pico and Pico 2 use USB. The bridge reads while a second thread alternates fresh and oldest-first delivery. The SQLite spool survives process restarts. Queue identity includes port and destination. Signal zero denotes USB.
 5. The server validates and commits before publishing a state snapshot. A bounded 128-message buffer lets readers catch up. Slow or newly connected clients get a new snapshot. A six-second heartbeat carries the server clock. A stalled connection is replaced after roughly 14 seconds. Fallback polling is once per second when reachable. On reconnect the chart reloads its window.
 6. The UI updates current cards and appends chart points or updates weighted bins. During a pause only cards follow the feed. History is reconciled periodically, after delayed batches and on visibility changes. Live edge bins can briefly be approximate. Use a fixed-window CSV for final counts.
@@ -132,10 +133,10 @@ Keep telemetry.h and settings.h.example in a clean checkout. Exclude personalize
 | Identifier | Meaning | When it changes |
 | --- | --- | --- |
 | `nodeName` / JSON `id` | Logical stream, case-sensitive, 1–32 ASCII letters, digits, underscores or dashes, starting with a letter or digit | Changing firmware settings starts a different stream. Reusing an old name continues its history. |
-| `board` | Eight uppercase hexadecimal digits, plus `-0` through `-7` for a multiplexed port | Replacing the controller can change it. Duplicate reporting IDs are checked against this value. |
+| `board` | Eight uppercase hexadecimal digits, plus `-0` through `-7` on the wire for a multiplexed port, normalized to `chip-serial` for automatic streams | Replacing the controller can change it. Duplicate reporting IDs are checked against this value. |
 | `serial` | SHT4x serial as eight uppercase hexadecimal digits | Replacing the probe changes it. All zeros indicates an unavailable serial in the current UI. |
 
-The current logical name determines a reservation. New raw rows store board, model, boot, sequence and serial when supplied. Migrated records keep unknown fields empty. Controller IDs and serials aid diagnostics. They are not credentials.
+Direct boards use the logical name for reservations. Automatic streams use the probe serial. New raw rows store board, model, boot, sequence and serial when supplied. Migrated records keep unknown fields empty. Controller IDs and serials aid diagnostics. They are not credentials.
 
 ## Running and testing a checkout
 
@@ -165,17 +166,19 @@ For full browser checks in a disposable development environment with Playwright 
 
 ```bash
 python3 -m playwright install chromium
+BROWSER_TEST=1 python3 test_29.py
+python3 test_updates.py
 BROWSER_TEST=1 python3 test_27.py
 BROWSER_TEST=1 python3 test_26.py
 BROWSER_TEST=1 python3 test_fieldcheck.py
 FULL_DAY=1 python3 test_fieldcheck.py
-# Linux only, with pyserial installed
+# With pyserial installed, using a Linux PTY or Windows pipe
 python3 test_usb.py
 python3 test_sensor.py
 python3 test_mux.py
 python3 test_firmware.py
 python3 make_offline.py
-TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.8.0-Firmware.html" python3 test_firmware.py
+TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.9.0-Firmware.html" python3 test_firmware.py
 BROWSER_TEST=1 python3 test.py
 ```
 
@@ -196,10 +199,11 @@ Default TCP port 8787. Reads are visible to the private network. All POSTs requi
 | `GET /log.csv` | Raw readings for all nodes recorded in the project and time window, including series hidden in the UI. UTC timestamps. |
 | `POST /sample` | Valid reading, health-only report, or a TCA9548A channels array. Legacy payloads without board metadata remain accepted for valid readings. |
 | `POST /event` | A project ID and note with 1–140 trimmed characters. Timestamp supplied by server. |
-| `POST /projects` | Action `create`, `rename` or `move`, with the latest revision. Returns the affected project and updated configuration. |
+| `POST /projects` | Action `create`, `rename`, `identify` or `move`, with the latest revision. Returns the affected project and updated configuration. |
+| `POST /update` | Operator-only check or install with a confirmed commit ID. |
 | `POST /discover` | Send an empty JSON object. Returns discovered devices, recent reports and a warning if broadcast is unavailable. |
 | GET /stream | Server-sent snapshots and clock ticks. Reconnect with a full state sync. |
-| GET /health | Collector version, key separation flag, main database file bytes and free bytes. |
+| GET /health | Collector version, active release commit, key separation flag, main database file bytes and free bytes. |
 | GET /lab?project=1 | Latest 12 computed run reports, recent profiles and up to 100 episodes, unread first. Add `&alerts=1` to skip run analysis. |
 | GET /bundle.zip | Window CSV files and metadata. Includes overlapping runs and alerts. Requires temporary disk space. |
 | POST /control | Operations `rule`, `ack`, `ackAll`, `noteEdit`, `noteDelete`, `profile`, `archive`, `start`, `door`, `finish`, `checkStart`, `checkStop`. UI payloads and integration tests are executable examples. |
@@ -239,7 +243,7 @@ At 15 minutes or one hour, each row corresponds to one measurement even if times
 
 ## Schema and replay
 
-The schema is version 26. Legacy tables receive a default project column where needed. Migration replaces the former (name, whole second) key inside an immediate transaction. Existing rows keep their recorded project. The new sid is unique per database and is included in CSV. For adjacent exports, use sid to remove inclusive-endpoint duplicates. Keep original timestamps and raw data.
+The schema is version 29. Legacy tables receive a default project column where needed. Migration replaces the former (name, whole second) key inside an immediate transaction. Existing rows keep their recorded project. The new sid is unique per database and is included in CSV. For adjacent exports, use sid to remove inclusive-endpoint duplicates. Keep original timestamps and raw data.
 
 - New firmware supplies a per-boot 16-digit hexadecimal identifier and incrementing sequence. The tuple of board, boot and sequence identifies a transmission. Legacy payloads have no idempotency ID, so distinct submissions are retained.
 - The current frame carries fw, interval, up, queued and dropped. The optional history array holds up to six entries of [sequence, age in ms, °C, RH, serial, valid]. The bridge can add age_ms. The collector estimates measurement time from receipt minus elapsed age. Server clock changes and network delay matter near assignment boundaries. Replay signal is unknown for radio frames. No network time service is required on the controller.
@@ -277,9 +281,11 @@ A reservation cannot set a board's Wi-Fi, key or server address. A LAN-only devi
 
 Follow [the upgrade and recovery steps](README.md) for any installed system. The health endpoint checks SQLite access and free space. Docker uses host networking, read-only code mounts and a persistent data directory. A full folder backup also preserves settings and the previous software. Never commit a live database, environment file or configured firmware.
 
-The development check used Python 3.12, SQLite, Chromium, g++ and separate cross-compiler builds. All 12 board templates compiled. Browser downloads were inspected for SHT41 and SHT45 in both served and offline modes, including flash offsets, UF2 structure, profile bytes, CRC handling and fake credential isolation. The host sketch test exercised bad frames and the bounded ring across clock rollover. Browser tests also cover a failed first load, project changes, mobile layout, streaming, pause, fallback, calibration, experiments and archives. Database tests checked replay, duplicate suppression, alert persistence, independent permissions and a restored snapshot.
+For 2.9 the WROOM-32 image was recompiled. Host simulations covered lost responses, unplugged probes, port changes and backfilled readings. Windows tests exercised USB replay with a byte pipe. The release tests used a temporary database, simulated GitHub downloads, trial startup and fallback. The one-day simulation accounted for all 172,800 expected readings.
 
-### Local workload on this development host
+The earlier development check used Python 3.12, SQLite, Chromium, g++ and separate cross-compiler builds. All 12 board templates compiled. Browser downloads were inspected for SHT41 and SHT45 in both served and offline modes, including flash offsets, UF2 structure, profile bytes, CRC handling and fake credential isolation. The host sketch test exercised bad frames and the bounded ring across clock rollover. Browser tests also cover a failed first load, project changes, mobile layout, streaming, pause, fallback, calibration, experiments and archives. Database tests checked replay, duplicate suppression, alert persistence, independent permissions and a restored snapshot.
+
+### Earlier benchmark results
 
 Run `DAYS=30 python3 benchmark.py` in an isolated environment with several GiB free. The default is a one-day smoke test. The benchmark creates a disposable database. It loads four historical streams and posts 48 staggered synthetic updates to four live node names, with two viewers on raw 15-minute plots and a concurrent month query and CSV export.
 

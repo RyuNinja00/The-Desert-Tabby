@@ -1,7 +1,9 @@
 """Host-side test of the Arduino sketch with known SHT4x frames and a simulated Pico."""
-import json, shutil, struct, subprocess, tempfile, zlib
+import os, json, shutil, struct, subprocess, tempfile, zlib
 from pathlib import Path
 
+compiler=os.environ.get('CXX','g++')
+cxx=[compiler]+(['c++'] if Path(compiler).stem=='zig' else [])
 root=Path(__file__).resolve().parent
 with tempfile.TemporaryDirectory() as tmp:
     d=Path(tmp)
@@ -59,7 +61,7 @@ int main(){
  }
 }
 """)
-    subprocess.run(['g++','-std=c++17','-I.','probe.cpp','-o','probe'],cwd=d,check=True)
+    subprocess.run(cxx+['-std=c++17','-I.','probe.cpp','-o','probe.exe'],cwd=d,check=True)
     def word(n):
         b=n.to_bytes(2,'big')
         crc=255
@@ -78,7 +80,7 @@ int main(){
         profile[423:426]=bytes([4,5,68])
         packet=profile+struct.pack('<I',zlib.crc32(profile))
         frames=b''.join(word(a)+word(b) for a,b in pairs)
-        records=list(map(json.loads,subprocess.check_output([str(d/'probe')],input=packet+frames).splitlines()))
+        records=list(map(json.loads,subprocess.check_output([str(d/'probe.exe')],input=packet+frames).splitlines()))
         assert len(records)==len(pairs)*5
         for i,(a,b) in enumerate(pairs):
             good,*bad=records[5*i:5*i+5]
@@ -109,8 +111,8 @@ int main(){
  assert(!direct.pending && direct.lost==2);
 }
 """)
-    subprocess.run(['g++','-std=c++17','-I'+str(root/'TurtleNode'),'queue.cpp','-o','queue'],cwd=d,check=True)
-    records=list(map(json.loads,subprocess.check_output([str(d/'queue')]).splitlines()))
+    subprocess.run(cxx+['-std=c++17','-I'+str(root/'TurtleNode'),'queue.cpp','-o','queue.exe'],cwd=d,check=True)
+    records=list(map(json.loads,subprocess.check_output([str(d/'queue.exe')]).splitlines()))
     assert [x[0] for r in records for x in r['history']]==list(range(3,123))
     assert records[0]['history'][0][1]==240000
     print('Queue overflow, clock rollover and replay order passed')

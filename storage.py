@@ -2,7 +2,7 @@
 import json, math, re
 
 def migrate(db):
-    if db.execute('pragma user_version').fetchone()[0]>26:
+    if db.execute('pragma user_version').fetchone()[0]>29:
         raise RuntimeError('Database is newer than this collector')
     legacy = 'sid' not in [r[1] for r in db.execute('pragma table_info(samples)')]
     if legacy:
@@ -22,6 +22,8 @@ def migrate(db):
     create index if not exists check_deadline on checks(deadline) where stopped is null;
     create table if not exists assignments(sensor text,ts real,project integer,primary key(sensor,ts));
     create table if not exists diagnostics(board text primary key,details text);
+    create table if not exists muxes(chip text primary key,state text not null);
+    create table if not exists identities(sensor text primary key,label text not null,model text);
     create table if not exists rules(sensor text primary key,limit_rh real,timeout integer);
     create table if not exists alerts(aid integer primary key,project integer,sensor text,kind text,
        opened real,peak real,closed real,ack real);
@@ -50,7 +52,7 @@ def migrate(db):
         db.execute('insert into samples(id,ts,t,h,ah,signal,project) select id,ts,t,h,ah,signal,project from legacy_samples')
         db.execute('drop table legacy_samples')
         db.execute('insert or ignore into assignments select sensor,0,project from owners')
-    db.execute('pragma user_version=26')
+    db.execute('pragma user_version=29')
 
 def rows(db,name,project,start,end,step):
     # Whole bins use cached sums. Partial boundaries always come from the raw log.
@@ -152,9 +154,70 @@ def receive_channels(db,channels,ip,stamp):
     return {'accepted':accepted}
 
 
-def receive(db,d,ip,stamp,multiplexed=False):
+def receive_scan(db,data,ip,stamp):
+    """Route each frame by its own serial, including queued frames from a previous occupant."""
+    check(set(data)=={'mux','errors','channels'})
+    address,errors,items=data['mux'],data['errors'],data['channels']
+    check(type(address) is int and 0x70<=address<=0x77)
+    check(type(errors) is int and 0<=errors<=255)
+    check(isinstance(items,list) and len(items)==8 and all(isinstance(x,dict) for x in items))
+    first=items[0]
+    chip=first['board'][:8]
+    check(re.fullmatch('[A-F0-9]{8}',chip) and re.fullmatch('[A-F0-9]{16}',first['boot']))
+    check(type(first['seq']) is int and 1<=first['seq']<=4294967295)
+    ports=[]
+    for port,d in enumerate(items):
+        check(d['board']==f'{chip}-{port}' and d['boot']==first['boot'] and d['seq']==first['seq'])
+        check(d['sensor']=='SHT4x' and d['id']=='SHT-'+d['serial'])
+        check(isinstance(d['history'],list) and len(d['history'])<=6)
+        check(type(d['interval']) is int and d['interval'] in (1,2,5,10) and d['interval']==first['interval'])
+        check(type(d['signal']) is int and -150<=d['signal']<=0)
+        check(not errors & (1<<port) or not d['ok'])
+        sn=d['serial']
+        if sn!='00000000':
+            check(sn not in ports,'A probe was seen twice. Check the multiplexer wiring.')
+        ports.append(None if sn=='00000000' else sn)
+
+    row=db.execute('select state from muxes where chip=?',(chip,)).fetchone()
+    old=json.loads(row[0]) if row else {}
+    same_boot=old.get('boot')==first['boot']
+    newer=not same_boot or first['seq']>old['seq']
+    last=old.get('last',[None]*8)
+    replaced=old.get('replaced',[None]*8)
+    models=dict(db.execute('select sensor,model from identities where model is not null'))
+    for port,d in enumerate(items):
+        # Every port advances its sequence on every sweep. A channel change therefore
+        # preserves (controller + serial, boot, sequence) for deduplication and checks.
+        frames=d['history']+[[d['seq'],0,d.get('t'),d.get('h'),d['serial'],d['ok']]]
+        for i,(seq,ms,t,h,sn,valid) in enumerate(frames):
+            queued=i<len(frames)-1
+            check(type(seq) is int and 1<=seq<=d['seq'] and (not queued or seq<d['seq']))
+            numeric(ms,1 if queued else 0,604800000)
+            check(type(valid) is bool and re.fullmatch('[A-F0-9]{8}',sn))
+            if sn=='00000000':
+                check(not valid)
+                continue
+            name='SHT-'+sn
+            item=dict(d,id=name,board=chip+'-'+sn,serial=sn,seq=seq,t=t,h=h,ok=valid,
+                      age_ms=ms,history=[],sensor=models.get(name,'SHT4x'))
+            status=receive(db,item,ip,stamp,multiplexed=True,port=port,recovered=queued or not newer)
+            check(status==200,'This probe is already reporting through another controller.')
+        if ports[port] and last[port]!=ports[port]:
+            replaced[port]=last[port]
+            last[port]=ports[port]
+    if newer:
+        # A moved probe's previous port becomes empty, even if it is later unplugged.
+        last=[sn if not ports[i] and sn not in ports else ports[i] for i,sn in enumerate(last)]
+        state=dict(chip=chip,address=address,ts=stamp,ip=ip,ports=ports,last=last,replaced=replaced,
+                   errors=errors,boot=first['boot'],seq=first['seq'],interval=first['interval'])
+        db.execute('insert or replace into muxes values(?,?)',(chip,json.dumps(state)))
+    return {'accepted':255}
+
+
+def receive(db,d,ip,stamp,multiplexed=False,port=None,recovered=False):
     n,r=d['id'],d['signal']
     check(re.fullmatch('[A-Za-z0-9][A-Za-z0-9_-]{0,31}',n))
+    check(port is not None or not re.fullmatch('SHT-[A-F0-9]{8}',n),'This ID is reserved for automatic probes.')
     check(type(r) is int and -150<=r<=0)
     board,boot,seq=d.get('board'),d.get('boot'),d.get('seq')
     ok=d.get('ok',True)
@@ -176,6 +239,7 @@ def receive(db,d,ip,stamp,multiplexed=False):
             diag[field]=v
         check(re.fullmatch('[0-9.]{1,10}',d.get('fw','2.6')))
         diag.update(fw=d.get('fw','2.6'),boot=boot,seq=seq)
+        if port is not None: diag['port']=port
     else:
         check(seq is None and not d.get('history'))
     age=numeric(d.get('age_ms',0),0,604800000)
@@ -201,16 +265,16 @@ def receive(db,d,ip,stamp,multiplexed=False):
                 continue
         ts=stamp-(ms+age)/1000
         p=owner(db,n,ts)
-        fresh=i==len(frames)-1 and (not previous or previous[0]<=ts)
+        fresh=not recovered and i==len(frames)-1 and (not previous or previous[0]<=ts)
         if valid:
             numeric(t,-40,125)
             numeric(h,0,100)
             db.execute("""insert into samples(id,ts,t,h,ah,signal,project,board,serial,model,boot,seq,received)
                        values(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                       (n,ts,t,h,absolute(t,h),r if not ms or r==0 else None,p,board,serial,model,boot,number,stamp))
+                       (n,ts,t,h,absolute(t,h),r if (not ms and not recovered) or r==0 else None,p,board,serial,model,boot,number,stamp))
         else:
             db.execute('insert into faults values(?,?,?,?,?,?)',(board,boot,number,ts,n,p))
-        if fresh and board:
+        if board and (fresh or (recovered and (not previous or previous[0]<ts))):
             db.execute('insert or replace into boards values(?,?,?,?,?,?,?)',(board,n,serial,valid,ip,r,ts))
             db.execute('insert or replace into board_models values(?,?)',(board,model))
             db.execute('insert or replace into diagnostics values(?,?)',(board,json.dumps(diag)))

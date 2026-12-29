@@ -1,9 +1,10 @@
-"""Linux pseudo-terminal test of the packaged USB bridge. Requires pyserial."""
-import json, os, pty, sqlite3, subprocess, sys, tempfile, threading, time
+"""Exercise the bridge as a separate process. Use a Linux PTY or a Windows pipe."""
+import json, os, sqlite3, subprocess, sys, tempfile, threading, time
 from contextlib import closing
 from pathlib import Path
 from urllib.request import urlopen
-import termios
+if os.name!='nt':
+    import pty, termios
 
 tmp=tempfile.TemporaryDirectory()
 home=Path(tmp.name)
@@ -24,7 +25,8 @@ class TestAPI(server.API):
 srv=server.ThreadingHTTPServer(('127.0.0.1',0),TestAPI)
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 url='http://127.0.0.1:%d'%srv.server_port
-master,slave=pty.openpty()
+if os.name!='nt':
+    master,slave=pty.openpty()
 def wait(cond):
     until=time.monotonic()+12
     while time.monotonic()<until:
@@ -32,21 +34,40 @@ def wait(cond):
         time.sleep(.03)
     raise AssertionError('Timed out waiting for '+str(cond))
 def run():
+    if os.name=='nt':
+        # Emulate only the USB byte source. The bridge, disk queue and HTTP path are real.
+        stub='''import sys,serial,pico_bridge
+class Port:
+    def __enter__(self): return self
+    def __exit__(self,*args): pass
+    def read_until(self,size): return sys.stdin.buffer.readline(size)
+serial.Serial=lambda *args,**kwargs:Port()
+pico_bridge.main()'''
+        return subprocess.Popen([sys.executable,'-u','-c',stub,'COM5',url],stdin=subprocess.PIPE,
+                                env=dict(os.environ,USERPROFILE=str(home)))
     return subprocess.Popen([sys.executable,'-u','pico_bridge.py',os.ttyname(slave),url],
                             env=dict(os.environ,HOME=str(home)))
+def write(raw):
+    if os.name=='nt':
+        proc.stdin.write(raw)
+        proc.stdin.flush()
+    else:
+        os.write(master,raw)
 def send(i):
     frame=dict(id='Pico',board='01234567',serial='FACE0000',sensor='SHT41',ok=i!=5,t=22,h=20+i,
                fw='2.6',interval=2,boot='A000000000000000',up=i*2,seq=i,queued=0,dropped=0)
-    os.write(master,(json.dumps(frame)+'\n').encode())
+    write((json.dumps(frame)+'\n').encode())
     time.sleep(.02)
 def count(path,table):
     with closing(sqlite3.connect(path)) as db:
         return db.execute('select count(*) from '+table).fetchone()[0]
 proc=run()
 try:
-    wait(lambda:not termios.tcgetattr(slave)[3]&termios.ICANON)
-    os.write(master,b'Waiting for profile\n')
+    if os.name!='nt':
+        wait(lambda:not termios.tcgetattr(slave)[3]&termios.ICANON)
+    write(b'Waiting for profile\n')
     for i in range(1,16): send(i)
+    wait(lambda:any((home/'.desert-tabby').glob('*.db')))
     queue=next((home/'.desert-tabby').glob('*.db'))
     wait(lambda:count(queue,'spool')==15)
     proc.terminate()
@@ -65,6 +86,7 @@ try:
 finally:
     proc.terminate()
     proc.wait()
-    os.close(master)
-    os.close(slave)
+    if os.name!='nt':
+        os.close(master)
+        os.close(slave)
     srv.shutdown()

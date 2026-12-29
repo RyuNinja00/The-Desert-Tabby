@@ -2,7 +2,7 @@
 
 Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
 
-**[Download the current project from main](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)** · Use the top-level files. The separate 2.1 demo, zip and old release belong to an earlier version.
+**[Install on Unraid from the command line](#1-start-the-logger-on-unraid)** · [Upgrade an existing logger](#upgrade-an-existing-installation-first) · [Download the current source ZIP](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)
 
 **New in 2.8** · Connect one TCA9548A to an original ESP32 DevKit V1 (WROOM-32) and log up to eight SHT41 or SHT45 probes. The [six-probe wine fridge preset](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) uses four SHT41s and two SHT45s. Update the logger and dashboard together with the firmware folder before flashing the board. Existing single-probe boards can keep their firmware.
 
@@ -17,39 +17,143 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 | Start here | What to do |
 | --- | --- |
 | [Firmware guide](FIRMWARE.md) | Select the exact board, check the pin table and flash the downloaded file. |
-| [Latest source and board templates](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip) | Extract the archive and follow the installation steps below. The versioned 2.1 artifacts in Git are historical. |
+| [Unraid installation](#1-start-the-logger-on-unraid) | Install the logger, dashboard and all 12 firmware templates together from `main`. Skip the historical 2.1 release, ZIP and demo. |
 | [Developer and operator handoff](HANDOFF.md) | Architecture, storage, protocols, verification, limitations and field testing. |
 
 ## Preview before installing
 
-Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` or open the supplied `The-Desert-Tabby-2.8.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
-
-## Upgrade an existing installation first
-
-1. Identify the container and its folder. Typical names are `the-desert-tabby` and `/mnt/user/appdata/TheDesertTabby`. Older installations may use `turtlelog` and `/mnt/user/appdata/TurtleLog`.
-2. Stop the container with `docker stop the-desert-tabby` using your actual name. Make a separate private copy of the **whole stopped directory**, including `sensor.env`, `data/` with any sidecar files and your previous software. Retain custom Arduino settings separately. Check your backup before proceeding.
-3. Allow extra free space for migration and the SQLite write-ahead log. Test a copy first if the database is large. Copy `server.py`, `fieldcheck.py`, `storage.py`, `lab.py`, `notify.py`, `backup.py`, `index.html`, `install.sh` and all of `firmware/` into the original directory. Keep the old sensor key and data. The installer adds a separate operator key. The new dashboard, server modules and templates belong together.
-4. After confirming that the stopped container's recordings live on the host, remove only that stopped container and recreate it. Adjust the folder and name as needed.
-
-       cd /mnt/user/appdata/TheDesertTabby
-       docker rm the-desert-tabby
-       bash install.sh
-
-5. Check `/health` for version 2.8.0. Hard-refresh the dashboard, confirm assignments, compare counts on a fixed historic CSV window and verify fresh reports. First startup converts the sample table and creates summaries. Let it finish. Check `docker logs --tail 30 the-desert-tabby` if startup takes longer than the installer waits.
-6. Older boards keep reporting. For a USB Pico replace pico_bridge.py on its host after stopping the old process. Reuse the port, endpoint and user account so queued data remains available. Update the USB bridge before reflashing a USB Pico. Flash one test board at a time for new timing and replay. Replace any old offline builder too. Reassigning a node never requires reflashing.
-
-**Rollback** requires the matching old software and pre-upgrade data. Stop collection, preserve the entire new installation separately and restore the old stopped copy. Do not run 2.2 against a migrated file. New data collected after your backup stays only in the newer copy.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` from a separate source checkout to create `The-Desert-Tabby-2.8.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
 
 ## 1. Start the logger on Unraid
 
-Extract the installation ZIP on your PC. Copy the folder named TheDesertTabby into the appdata share so that install.sh is directly inside /mnt/user/appdata/TheDesertTabby. If using a checkout or GitHub’s source archive, copy the repository contents into that same directory. Keep a separate PC copy for Arduino. Enable Docker. Choose a stable LAN address for Unraid and make sure port 8787 is free. In the Unraid terminal run
+Start the array, [enable Docker](https://docs.unraid.net/unraid-os/using-unraid-to/run-docker-containers/overview/) under **Settings → Docker**, then open **Terminal** in the Unraid WebGUI or SSH in as root. The commands use Bash, `curl`, `tar` and OpenSSL on Unraid. Docker supplies Python. You don't need Git or a PC transfer.
 
-    cd /mnt/user/appdata/TheDesertTabby
-    bash install.sh
+Use a stable LAN IP and reserve TCP port 8787 for Tabby. The installer uses [host networking](https://docs.docker.com/engine/network/drivers/host/) for discovery on UDP 8788. HTTP is unencrypted and anyone who can reach the port can read the dashboard and CSV across projects. Keep it on a trusted LAN. For remote browser access use a private, authenticated TLS proxy with buffering disabled for `/stream`. Never forward port 8787 to the internet.
 
-Run `cat sensor.env` privately. Use **SENSOR_KEY** only for boards and USB bridges. Use **ADMIN_KEY** for dashboard edits, searches and backups. Open http://YOUR-UNRAID-IP:8787 on your LAN. The waiting message is normal before the first upload. First install needs internet to pull Python. No MQTT or cloud account needed.
+**Choose one path.** Use [fresh install](#fresh-install) for a new system or [upgrade](#upgrade-an-existing-installation-first) for an existing Tabby or TurtleLog container. If the container is missing but you still have the app folder, see [recovery](#recovery). After installation, [check the logger](#check-the-logger).
 
-Only use on a trusted private network. HTTP is unencrypted. The dashboard and CSV are readable by anyone who can reach this port. Project tabs share the same permissions. Restrict port access to trusted devices. Use authenticated TLS at a private reverse proxy for remote browser access, disable stream buffering and isolate device HTTP traffic. Keep the port off the public internet. Keep settings.h, flashed boards and sensor.env private.
+### Fresh install
+
+Paste the whole block, including the parentheses. It checks for an existing install and downloads the current source before creating the app folder.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  cd /mnt/user/appdata
+  names=$(docker ps -a --format '{{.Names}}')
+  if [[ -e TheDesertTabby || -e TurtleLog ]] || grep -Eq '^(the-desert-tabby|turtlelog)$' <<< "$names"; then
+    echo "Found an existing installation. Use the upgrade steps."
+    exit 1
+  fi
+  if command -v ss >/dev/null && [[ -n $(ss -H -ltn 'sport = :8787') ]]; then
+    echo "TCP port 8787 is in use."
+    exit 1
+  fi
+  archive=$(mktemp)
+  trap 'rm -f -- "$archive"' EXIT
+  curl -fsSL --retry 3 -o "$archive" https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.tar.gz
+  tar -tzf "$archive" >/dev/null
+  docker image inspect python:3.12-alpine >/dev/null 2>&1 || docker pull python:3.12-alpine
+  mkdir TheDesertTabby
+  cd TheDesertTabby
+  tar -xzf "$archive" --strip-components=1
+  bash install.sh
+)
+```
+
+Expect **Tabby 2.8.0 ready on port 8787**. The container is named `the-desert-tabby` and restarts unless stopped. The logger stores readings in `/mnt/user/appdata/TheDesertTabby/data/readings.db`. [Continue to the checks](#check-the-logger).
+
+### Upgrade an existing installation first
+
+Find the old container and its host paths, including stopped containers. Replace the name in the second command if needed.
+
+```bash
+docker ps -a --format 'table {{.Names}}\t{{.Status}}\t{{.Image}}'
+docker inspect -f '{{range .Mounts}}{{println .Type .Source "->" .Destination}}{{end}}' the-desert-tabby
+```
+
+Use the block below for the standard installer layout. Set `old` to the container name and `app` to the parent of the host directory mounted at `/data`. For example, a legacy install may use `old=turtlelog` and `app=/mnt/user/appdata/TurtleLog`. The new container always uses `the-desert-tabby`. If you customized the mounts, networking or installer, review those changes before replacing it.
+
+Allow space for a full backup and SQLite migration. Test a copy first for a large database. The block downloads the code before stopping collection, verifies a private archive of the stopped folder, then removes only the old container. Recreating it loads the current file mounts and keys. It keeps `sensor.env`, `data/` and local Arduino settings in place. The installer adds `ADMIN_KEY` if missing.
+
+```bash
+(
+  set -euo pipefail
+  umask 077
+  old=the-desert-tabby
+  app=/mnt/user/appdata/TheDesertTabby
+  mount=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}}:{{.Source}}{{end}}{{end}}' "$old")
+  if [[ $mount != "bind:$app/data" || ! -s "$app/data/readings.db" || ! -s "$app/sensor.env" ||
+        -L "$app/data" || -L "$app/data/readings.db" || -L "$app/sensor.env" ]]; then
+    echo "Check the /data bind mount, readings.db and sensor.env before upgrading."
+    exit 1
+  fi
+  if [[ $old != the-desert-tabby ]] && docker container inspect the-desert-tabby >/dev/null 2>&1; then
+    echo "Another container already uses the-desert-tabby."
+    exit 1
+  fi
+  grep -Eq '^SENSOR_KEY=[!-~]{16,96}$' "$app/sensor.env" || { echo "Check SENSOR_KEY in sensor.env"; exit 1; }
+  stage=$(mktemp -d)
+  trap 'rm -rf -- "$stage"' EXIT
+  curl -fsSL https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.tar.gz |
+    tar -xz -C "$stage" --strip-components=1
+  cd "$stage"
+  files=(server.py fieldcheck.py storage.py lab.py notify.py backup.py index.html install.sh)
+  templates=(firmware/*.json)
+  if (( ${#templates[@]} < 12 )); then echo "Incomplete firmware folder"; exit 1; fi
+  for file in "${files[@]}" "${templates[@]}" firmware/esp32.json; do
+    test -s "$file" || { echo "Missing $file"; exit 1; }
+  done
+  bash -n install.sh
+  docker image inspect python:3.12-alpine >/dev/null 2>&1 || docker pull python:3.12-alpine
+
+  backup=$(mktemp "$app.backup.XXXXXXXX.tar")
+  docker stop "$old"
+  tar -cf "$backup" -C "$app" .
+  tar -df "$backup" -C "$app" .
+  echo "Verified backup: $backup"
+  docker rm "$old"
+  cp -a "${files[@]}" firmware "$app/"
+  cd "$app"
+  bash install.sh
+)
+```
+
+Keep the verified archive private and copy it off the server. Save the path printed after `Verified backup` for [recovery](#recovery).
+
+### Check the logger
+
+Use the actual install folder below. These checks compare the running dashboard and ESP32 template with the downloaded files, even when two builds share a version number.
+
+```bash
+(
+  set -euo pipefail
+  cd /mnt/user/appdata/TheDesertTabby
+  curl -fsS http://127.0.0.1:8787/health
+  echo
+  curl -fsS http://127.0.0.1:8787/ | cmp - index.html
+  curl -fsS http://127.0.0.1:8787/firmware/esp32.json | cmp - firmware/esp32.json
+  echo "Dashboard and ESP32 template match."
+)
+```
+
+Look for `"version":"2.8.0"`, `"separateKeys":true` and positive `free` bytes. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
+
+Open `http://YOUR-UNRAID-IP:8787/` on your LAN. “Waiting for the first reading” is normal on a fresh install. In a **private terminal**, run the following command with your actual path. Copy only the value after `=`.
+
+    grep -E '^(SENSOR_KEY|ADMIN_KEY)=' /mnt/user/appdata/TheDesertTabby/sensor.env
+
+- **SENSOR_KEY** goes into boards and USB bridges. In **Firmware** enter the server's LAN URL, for example `http://192.168.1.50:8787`. The builder adds `/sample`. For the [six-probe fridge](FIRMWARE.md#tca9548a-on-esp32-devkit-v1), select **ESP32 DevKit V1 · WROOM-32 → Use a TCA9548A multiplexer → Wine fridge preset · 6 probes**.
+- **ADMIN_KEY** is the operator key for edits, device searches and backups. Keep both keys, configured firmware and backups private.
+
+After an upgrade, hard-refresh the dashboard, confirm project assignments, compare a fixed historical CSV window and check for new readings. Existing single-probe boards can keep reporting. For a USB Pico, stop the old bridge and update `pico_bridge.py` on its host before reflashing. Keep the same account, port and endpoint for queued readings. Refresh any offline builder too.
+
+### Recovery
+
+- **Backup failed before container removal.** The old files and container are still in place. Use `docker start the-desert-tabby` with the original name to resume logging while you investigate.
+- **Container missing.** Confirm with `docker ps -a`. Back up the whole app folder first. If the matching code, `sensor.env` and `data/` are intact, change into that folder and run `bash install.sh`. If recordings exist but the key file is missing, restore the original `sensor.env` first.
+- **Roll back after migration.** Stop and remove the replacement container, move its whole folder aside, and restore the verified archive into an empty folder at the original path with `tar -xf /path/to/verified-backup.tar -C /path/to/empty-folder`. Run the restored `bash install.sh` there. Keep the old software with its original database. Later readings remain in the folder you moved aside.
 
 ## 2. Connect the probes
 

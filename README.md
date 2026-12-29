@@ -140,14 +140,21 @@ Use the actual install folder below. These checks compare the running dashboard 
 
 Look for `"version":"2.8.0"`, `"separateKeys":true` and positive `free` bytes. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
 
-Open `http://YOUR-UNRAID-IP:8787/` on your LAN. “Waiting for the first reading” is normal on a fresh install. In a **private terminal**, run the following command with your actual path. Copy only the value after `=`.
-
-    grep -E '^(SENSOR_KEY|ADMIN_KEY)=' /mnt/user/appdata/TheDesertTabby/sensor.env
-
-- **SENSOR_KEY** goes into boards and USB bridges. In **Firmware** enter the server's LAN URL, for example `http://192.168.1.50:8787`. The builder adds `/sample`. For the [six-probe fridge](FIRMWARE.md#tca9548a-on-esp32-devkit-v1), select **ESP32 DevKit V1 · WROOM-32 → Use a TCA9548A multiplexer → Wine fridge preset · 6 probes**.
-- **ADMIN_KEY** is the operator key for edits, device searches and backups. Keep both keys, configured firmware and backups private.
+Open `http://YOUR-UNRAID-IP:8787/` on your LAN. “Waiting for the first reading” is normal on a fresh install.
 
 After an upgrade, hard-refresh the dashboard, confirm project assignments, compare a fixed historical CSV window and check for new readings. Existing single-probe boards can keep reporting. For a USB Pico, stop the old bridge and update `pico_bridge.py` on its host before reflashing. Keep the same account, port and endpoint for queued readings. Refresh any offline builder too.
+
+### Get the sensor key on Unraid
+
+The installer saves the logger's `SENSOR_KEY` in `sensor.env`. In a **private Unraid terminal**, run this command to print just the value. Substitute your actual app folder if you used a different path.
+
+```bash
+sed -n 's/^SENSOR_KEY=//p' /mnt/user/appdata/TheDesertTabby/sensor.env
+```
+
+Copy the output into **Firmware → Sensor key**. The command already strips `SENSOR_KEY=`. Enter the key once per Wi-Fi board, even when one ESP32 handles all six probes. For a USB Pico, enter it at the bridge prompt. If the command prints nothing, check the path and the original `sensor.env` before building.
+
+The dashboard uses a separate **operator key** for edits, device searches and backups. To retrieve it privately, run the same command with `ADMIN_KEY` in place of `SENSOR_KEY`. Keep both keys out of screenshots and never put the operator key in firmware.
 
 ### Recovery
 
@@ -172,7 +179,10 @@ Use short wires and a breakout with I²C pull-ups to 3.3 V. Never apply 5 V to t
 
 ## 3. Build and flash each controller
 
-Open **Firmware** on the live dashboard. Choose the controller, sensor, unique node name and sample interval, then fill in the required network settings. To prefill a reserved name, open **Sensors** and press **Build firmware** on its card. Press **Build & download**. Follow the displayed instructions to flash the full ESP binary at address zero or copy the Pico UF2 in BOOTSEL mode. Standard Picos require the USB bridge on a connected host. See [the firmware guide](FIRMWARE.md) for commands, credentials and verification.
+1. Open **Firmware** on the live dashboard. To prefill a reserved name, open **Sensors** and press **Build firmware** on its card. Choose the controller, sensor and sample interval. For the [six-probe fridge](FIRMWARE.md#tca9548a-on-esp32-devkit-v1), select **ESP32 DevKit V1 · WROOM-32 → Use a TCA9548A multiplexer → Wine fridge preset · 6 probes**.
+2. Give each probe a unique name without spaces. For example, use `Upper-Fridge` or `Upper_Fridge` for CH 0. The preset uses `Fridge-Upper`.
+3. For Wi-Fi boards, enter your Wi-Fi credentials, the logger's LAN address in **Server URL** (for example, `http://192.168.1.50:8787`) and the [sensor key from Unraid](#get-the-sensor-key-on-unraid). The builder adds `/sample`. Standard Picos require the USB bridge on a connected host.
+4. Press **Build & download**. Follow the displayed instructions to flash the full ESP binary at address zero or copy the Pico UF2 in BOOTSEL mode. See [the firmware guide](FIRMWARE.md) for commands and verification.
 
 Keep Wi-Fi downloads private. They contain the password and sensor key. Delete them after flashing.
 

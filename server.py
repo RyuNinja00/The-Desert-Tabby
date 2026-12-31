@@ -7,7 +7,7 @@ import socket, threading, shutil, collections
 import storage, lab, fieldcheck, notify, updates
 import json, os, re, secrets, signal, sqlite3, sys, time
 
-VERSION = '2.9.1'
+VERSION = '2.10.0'
 ROOT = Path(__file__).resolve().parent
 KEY = os.environ.get('SENSOR_KEY','').encode()
 if len(KEY) < 16:
@@ -131,19 +131,22 @@ def latest(db):
         where id=? order by ts desc,sid desc limit 1''', (name,)).fetchone() for name, in names}
 
 
-def history(db, start, end, step, current, project=1):
+def history(db, start, end, step, current, project=1, raw=False):
     out = {}
+    offsets={} if raw else storage.profiles(db)
     for name in current:
         params = (name, start, end, project)
-        rows = storage.rows(db,name,project,start,end,step)
-        edges = [db.execute('''select ts,t,h,ah from samples
-            where id=? and ts between ? and ? and project=? order by ts '''+order+',sid '+order+' limit 1', params).fetchone()
-            for order in ('asc', 'desc')]
-        if rows:
-            out[name] = dict(rows=rows, edges=edges)
+        rows = storage.adjusted_rows(db,name,project,start,end,step,offsets)
+        if not rows: continue
+        edges=[]
+        for order in ('asc','desc'):
+            ts,t,h,a,sn=db.execute('''select ts,t,h,ah,serial from samples
+                where id=? and ts between ? and ? and project=? order by ts '''+order+',sid '+order+' limit 1', params).fetchone()
+            edges.append((ts,*storage.correct(offsets.get((name,sn)),t,h,a)))
+        out[name] = dict(rows=rows, edges=edges)
     events = db.execute('select ts,note,id from events where ts between ? and ? and project=? order by ts,id',
                         (start, end, project)).fetchall()
-    return dict(end=end, start=start, step=step, nodes=out,
+    return dict(end=end, start=start, step=step, nodes=out, raw=raw, calibrated=any(n in out for n,_ in offsets),
                 events=[row[:2] for row in events], eventIds=[row[2] for row in events])
 
 
@@ -196,18 +199,31 @@ def snapshot(db):
         if name not in keep or item['ts']>=stamp-45:
             visible.append(item)
         keep.add(name)
-    keys={n:db.execute('select project,sid from samples where id=? order by ts desc,sid desc limit 1',
+    raw_nodes=current.copy()
+    offsets=storage.profiles(db)
+    keys={n:db.execute('select project,sid,serial from samples where id=? order by ts desc,sid desc limit 1',
                        (n,)).fetchone() for n in current}
     # Ten-minute mean from about an hour ago, looked up by primary key, for the trend on each card.
     slot=int((stamp-3600)//600)*600
     earlier={n:db.execute('''select round(st/n,3),round(sh/n,3),round(sa/n,3) from bins
-        where project=? and id=? and width=600 and b=?''',(project,n,slot)).fetchone() for n,(project,_) in keys.items()}
+        where project=? and id=? and width=600 and b=?''',(project,n,slot)).fetchone() for n,(project,_,_) in keys.items()}
+    applied={}
+    for n,(project,_,sn) in keys.items():
+        profile=offsets.get((n,sn))
+        if profile:
+            ts,t,h,a,r=current[n]
+            current[n]=(ts,*storage.correct(profile,t,h,a),r)
+            applied[n]=profile[0]
+        if earlier[n] and any(k==n for k,_ in offsets):
+            agg=storage.adjusted_rows(db,n,project,slot,slot+600,600,offsets)
+            earlier[n]=agg[0][1:4] if agg else None
     muxes={chip:json.loads(state) for chip,state in db.execute('select * from muxes')}
     for b in visible:
         if 'port' in b['diag']:
             mux=muxes[b['board'][:8]]
             b['missing']=b['serial'] not in mux['ports']
-    return dict(now=stamp,checks=fieldcheck.active(db,stamp),nodes=current,boards=visible,muxes=muxes,**config(db),
+    return dict(now=stamp,checks=fieldcheck.active(db,stamp),nodes=current,rawNodes=raw_nodes,applied=applied,
+        calibrationRevision=db.execute("select coalesce(max(pid),0) from profiles").fetchone()[0],boards=visible,muxes=muxes,**config(db),
         hourAgo={n:row for n,row in earlier.items() if row},
         recorded={k:v[0] for k,v in keys.items()},sampleIds={k:v[1] for k,v in keys.items()},**lab.brief(db))
 
@@ -354,7 +370,7 @@ class API(BaseHTTPRequestHandler):
             return self.fail(403,'Wrong key. Use '+('SENSOR_KEY' if self.path=='/sample' else 'ADMIN_KEY')+' from sensor.env.')
         try:
             size = int(self.headers['Content-Length'])
-            limit={'/projects':32768,'/sample':16384}.get(self.path,4096)
+            limit={'/projects':32768,'/sample':16384,'/control':32768}.get(self.path,4096)
             if not 1 <= size <= limit:
                 raise ValueError()
             data = json.loads(self.rfile.read(size))
@@ -459,11 +475,11 @@ class API(BaseHTTPRequestHandler):
                         free=free,bytes=Path(DB).stat().st_size,
                         separateKeys=ADMIN!=KEY,notify=dict(notify.status,on=bool(notify.URL))))
             except (sqlite3.Error,OSError): return self.fail(503)
-        if url.path not in ('/live','/data','/log.csv','/lab','/bundle.zip','/checks'):
+        if url.path not in ('/live','/data','/comparison','/log.csv','/lab','/bundle.zip','/checks'):
             return self.fail(404)
         query = parse_qs(url.query)
         span = query.get('seconds', ['3600'])[0]
-        if span not in ('900','3600','21600','43200','86400','604800','2592000'):
+        if span not in {str(s) for s in lab.WINDOWS}:
             return self.fail(400)
         stamp = now()
         try:
@@ -484,6 +500,12 @@ class API(BaseHTTPRequestHandler):
                 db.execute('begin')
                 if url.path == '/live':
                     return self.answer(snapshot(db))
+                if url.path=='/comparison':
+                    try:
+                        result=lab.comparison(db,project,end,int(span),query.get('ref',[]),query.get('sensor',[]))
+                    except storage.Invalid as exc:
+                        return self.fail(400,str(exc))
+                    return self.answer(result)
                 if url.path=='/checks':
                     result=fieldcheck.report(db,project,cid,stamp)
                     if result is None: return self.fail(404)
@@ -495,7 +517,7 @@ class API(BaseHTTPRequestHandler):
                 current = latest(db)
                 if url.path == '/log.csv':
                     return self.export(db, current, start, end, project)
-                result = history(db, start, end, step, current, project)
+                result = history(db, start, end, step, current, project, query.get('raw')==['1'])
             self.answer(result)
         except (ConnectionError, TimeoutError):
             return
@@ -504,12 +526,16 @@ class API(BaseHTTPRequestHandler):
             self.fail(503)
 
     def export(self, db, current, start, end, project):
-        self.reply(b'time_utc,node,temp_c,rh_percent,absolute_g_m3,rssi_dbm,sample_id,board,serial,sensor,boot,sequence,received_utc\r\n','text/csv')
+        offsets=storage.profiles(db)
+        self.reply(b'time_utc,node,temp_c,rh_percent,absolute_g_m3,rssi_dbm,sample_id,board,serial,sensor,boot,sequence,received_utc,raw_temp_c,raw_rh_percent,raw_absolute_g_m3,profile_id\r\n','text/csv')
         block = bytearray()
         for name in current:
             for row in db.execute("""select strftime('%Y-%m-%dT%H:%M:%fZ',ts,'unixepoch'),id,t,h,ah,signal,sid,board,serial,model,boot,seq,strftime('%Y-%m-%dT%H:%M:%fZ',received,'unixepoch')
                     from samples where id=? and ts between ? and ? and project=? order by ts,sid""",
                     (name,start,end,project)):
+                profile=offsets.get((name,row[8]))
+                original=row[2:5]
+                row=(*row[:2],*storage.correct(profile,*original),*row[5:],*original,profile[0] if profile else None)
                 block.extend((','.join('' if v is None else str(v) for v in row)+'\r\n').encode())
                 if len(block) >= 65536:
                     self.wfile.write(block)

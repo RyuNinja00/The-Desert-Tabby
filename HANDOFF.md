@@ -1,4 +1,4 @@
-# The Desert Tabby 2.9.1 · engineering and operations handoff
+# The Desert Tabby 2.10.0 · engineering and operations handoff
 
 ## Start here
 
@@ -26,6 +26,14 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 | 2.8 | WROOM-32 TCA9548A profile, independent channel histories and mixed-model wine fridge preset. |
 | 2.9 | Automatic eight-port scans, serial-based identity, editable display names and application updates. |
 | 2.9.1 | Pico W TCA9548A discovery, shield wiring and controller-aware firmware rebuilds. |
+| 2.10.0 | Multiple equal-weight references, atomic profile updates, calibrated history and dual exports. |
+
+## 2.10.0 Calibration
+
+- Read [the operator walkthrough](README.md#calibrate-against-multiple-probes). A window is pinned when a comparison is fetched. Refresh to include new readings. The mean uses the intersection of all reference time slots. A target can use only its own subset of that intersection. Each slot weighs all reference means equally, regardless of sample count.
+- `GET /comparison` takes the same project, seconds and end as History plus repeated `sensor` and `ref` keys. `POST /control` with `op=calibrate` takes the returned `preview`, the project, target IDs, axes (`t`, `h` or `th`) and optional note. The writer recomputes the preview, validates serials, current ownership and matching intervals, then saves the selected profiles and audit entry atomically. It refuses stale previews. The dashboard performs this once on operator confirmation. It never rebalances sensors automatically after separation.
+- The schema stays at 29 with an additive `calibrations` table and profile lookup index. Keep `samples` and `bins` raw. `storage.correct` adjusts temperature and RH once per sample and derives absolute humidity before aggregating. The bounded in-process cache uses the database, project, sensor, profile versions and raw bucket boundaries and counts. Append-only replay changes a count. Profile edits invalidate the cached results. The first long calibrated query after a restart can take longer.
+- Run `BROWSER_TEST=1 python3 test_calibration.py` along with the regression suite. This tests differing rates, a missing reference, serial replacement, frozen windows, raw data retention, CSV and ZIP, replay, alerts, runs, and a humidity-only application on desktop and mobile layouts.
 
 ## 2.9.1 Pico W
 
@@ -186,7 +194,7 @@ python3 test_sensor.py
 python3 test_mux.py
 python3 test_firmware.py
 python3 make_offline.py
-TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.9.1-Firmware.html" python3 test_firmware.py
+TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.10.0-Firmware.html" python3 test_firmware.py
 BROWSER_TEST=1 python3 test.py
 ```
 
@@ -202,9 +210,9 @@ Default TCP port 8787. Reads are visible to the private network. All POSTs requi
 | --- | --- |
 | `GET /` | The embedded dashboard loaded at server startup. |
 | `GET /firmware/<profile>.json` | Allowlisted compressed neutral template with target ID, uncompressed length and CRC32. No settings or credentials. |
-| `GET /live` | Server time, latest readings, project names, owners, configuration revision, last known boards and the project of each last reading. |
-| `GET /data` | Time window, bucket size, per-node graph rows, raw first and last samples, and event notes. |
-| `GET /log.csv` | Raw readings for all nodes recorded in the project and time window, including series hidden in the UI. UTC timestamps. |
+| `GET /live` | Server time, calibrated `nodes`, original `rawNodes`, applied profile IDs, project names, owners, configuration revision, last known boards and the project of each last reading. |
+| `GET /data` | Calibrated graph rows, first and last samples, and event notes. Use `raw=1` for originals. |
+| `GET /log.csv` | Calibrated and original readings plus profile IDs for all nodes recorded in the project and time window, including series hidden in the UI. UTC timestamps. |
 | `POST /sample` | Valid reading, health-only report, or a TCA9548A channels array. Legacy payloads without board metadata remain accepted for valid readings. |
 | `POST /event` | A project ID and note with 1–140 trimmed characters. Timestamp supplied by server. |
 | `POST /projects` | Action `create`, `rename`, `identify` or `move`, with the latest revision. Returns the affected project and updated configuration. |
@@ -214,7 +222,7 @@ Default TCP port 8787. Reads are visible to the private network. All POSTs requi
 | GET /health | Collector version, active release commit, key separation flag, main database file bytes and free bytes. |
 | GET /lab?project=1 | Latest 12 computed run reports, recent profiles and up to 100 episodes, unread first. Add `&alerts=1` to skip run analysis. |
 | GET /bundle.zip | Window CSV files and metadata. Includes overlapping runs and alerts. Requires temporary disk space. |
-| POST /control | Operations `rule`, `ack`, `ackAll`, `noteEdit`, `noteDelete`, `profile`, `archive`, `start`, `door`, `finish`, `checkStart`, `checkStop`. UI payloads and integration tests are executable examples. |
+| POST /control | Operations `rule`, `ack`, `ackAll`, `noteEdit`, `noteDelete`, `profile`, `calibrate`, `archive`, `start`, `door`, `finish`, `checkStart`, `checkStop`. UI payloads and integration tests are executable examples. |
 | POST /notify | Send an empty object. Delivers one test message to NOTIFY_URL. |
 | POST /backup | Send an empty object for a checked, consistent SQLite snapshot of all projects. |
 
@@ -264,7 +272,7 @@ The schema is version 29. Legacy tables receive a default project column where n
 
 The run record binds the project, inside and optional room sensor, starting serials, target, setup, basket ID, tare, gross weights and closure timestamps. The display calculates results from the raw window on demand. Backfilled data can refine an earlier report. Reprint after queues drain. Paired comparisons use the nearest room reading within five seconds. Gaps greater than 35 seconds and changed serials are flagged. A recovery is the first qualifying inside sample following closure, bounded by the next closure or finish. There is no interpolation or sustained-stability test. See the README for mass and trend interpretation.
 
-Each saved calibration entry retains its source, time and offsets. Only the latest matching serial gets an adjusted card line. Recording, limits, CSV, traces and run reports continue to use unadjusted values. Treat these offsets as comparisons. They do not establish traceable accuracy.
+Each saved calibration entry retains its source, time and offsets. The latest profile per sensor and serial applies to live values, history, alert decisions and reports. Saving zeros restores the original readings. Existing alert records are historical. Treat these offsets as comparisons. They do not establish traceable accuracy.
 
 ## Discovery and fault handling
 

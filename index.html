@@ -281,6 +281,33 @@ td.delta-neg{color:var(--good);font-weight:560}
 #analysis details[open] summary:before{transform:rotate(45deg);border-color:var(--accent)}
 #analysis table{min-width:365px}
 #analysis td:first-child{max-width:180px}
+#comparison .compareTitle{margin:18px 0 9px}
+#reference label,#calControls label{display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;overflow-wrap:anywhere}
+#reference label{padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-weight:580}
+#reference label:has(:checked){color:var(--ink);background:var(--soft);border-color:var(--accent)}
+#comparison input,#rawView{width:16px;height:16px;flex:none;accent-color:var(--accent);margin:0;cursor:pointer}
+#comparison #comparisonTable{min-width:0;font-variant-numeric:tabular-nums}
+#comparisonTable td small{display:block;font-size:11.5px}
+#comparisonTable th{white-space:normal}
+#comparisonTable td:last-child,#comparisonTable th:last-child{text-align:center;width:64px}
+#comparisonTable td:first-child b:before{background:var(--ink2)}
+#comparison .row{margin-top:9px}
+#binSize{flex:1 1 230px}
+#calControls{border-top:1px solid var(--line);padding:15px 0 8px}
+#calControls .group{gap:16px}
+.calLine{display:block;margin-top:7px}
+.calLine b{font-weight:600;color:var(--good)}
+#rawChoice{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px}
+#calHint{display:block;overflow-wrap:anywhere}
+@media(max-width:530px){
+ #comparisonTable th,#comparisonTable td{padding:9px 3px}
+ #comparisonTable th:first-child{width:31%}
+ #comparisonTable th:last-child,#comparisonTable td:last-child{width:14%}
+ #comparisonTable{table-layout:fixed}
+ #comparisonTable th{overflow-wrap:anywhere}
+ #comparisonTable td small{font-size:10px}
+ #calControls button{width:100%}
+}
 
 /* Empty project */
 #empty{padding:26px}
@@ -454,7 +481,7 @@ label.pick:hover{background:var(--surface)}
 #reportBrand,#reportHead,#reportBody{display:none}
 @media print{
  :root,[data-theme=dark]{color-scheme:light;--ink:#38241e;--muted:#765b4d;--line:#eadac9;--bg:#fff;--card:#fff;--surface:#fff;--accent:#963b24;--soft:#fff;--grid:#f0e4d9;--axis:#795f50}
- header,.title,#cards,#health,#demo,#empty,#message,#pickers,#window button,#exports,#events button,footer,#tip,#toolbox,.runstrip,dialog{display:none!important}
+ .calControls,#rawChoice,#calHint,header,.title,#cards,#health,#demo,#empty,#message,#pickers,#window button,#exports,#events button,footer,#tip,#toolbox,.runstrip,dialog{display:none!important}
  body{background:#fff;padding:0}.wrap{padding:0}canvas{height:220px}
  .panel{break-inside:avoid;padding:10px;box-shadow:none}
  #reportBrand{display:flex;color:#682a1b;align-items:center;gap:10px;font:700 21px Georgia,serif}
@@ -506,15 +533,15 @@ label.pick:hover{background:var(--surface)}
 <fieldset class="segments" id="range"><legend class="sr">Time range</legend>
 <label title="15 minutes"><input type="radio" name="range" value="900"><span>15m</span></label><label title="1 hour"><input type="radio" name="range" value="3600"><span>1h</span></label><label title="6 hours"><input type="radio" name="range" value="21600" checked><span>6h</span></label><label title="12 hours"><input type="radio" name="range" value="43200"><span>12h</span></label><label title="24 hours"><input type="radio" name="range" value="86400"><span>24h</span></label><label title="7 days"><input type="radio" name="range" value="604800"><span>7d</span></label><label title="30 days"><input type="radio" name="range" value="2592000"><span>30d</span></label></fieldset>
 </div>
-<div id="legend"></div>
+<div class="row"><div id="legend"></div><label id="rawChoice" hidden><input id="rawView" type="checkbox">Show raw history</label></div>
 <div id="fail" role="alert"></div>
 <canvas aria-label="History chart. Use the left and right arrow keys to read values." tabindex="0"></canvas>
 <div id="tip" aria-live="polite" class="muted"></div>
 <div id="window" class="row"><div class="group"><button id="back" aria-label="Earlier">← Earlier</button><button id="next" aria-label="Later">Later →</button><button id="follow">Back to live</button></div><span id="period"></span></div>
 <ol id="events" aria-label="Event notes"></ol>
 <button class="link" id="moreEvents" hidden></button>
-<div id="exports"><div class="exports-info"><b>Save this time range</b><small>Includes every sensor in the project, even hidden ones.</small></div>
-<div class="group"><a id="csv" title="Every raw reading, one per row" download="The-Desert-Tabby.csv" aria-disabled="true">↓ Readings (CSV)</a><a id="bundle" hidden title="Readings, notes, faults, alerts and experiments" download="Tabby-window.zip">↓ Everything (ZIP)</a><button id="eventExport" hidden>↓ Notes (JSON)</button><button disabled id="printReport">Print or save as PDF</button></div></div>
+<div id="exports"><div class="exports-info"><b>Save this time range</b><small>CSV includes calibrated and raw values for every sensor in this project.</small></div>
+<div class="group"><a id="csv" title="Calibrated and original readings, one row per sample" download="The-Desert-Tabby.csv" aria-disabled="true">↓ Readings (CSV)</a><a id="bundle" hidden title="Readings, notes, faults, alerts and experiments" download="Tabby-window.zip">↓ Everything (ZIP)</a><button id="eventExport" hidden>↓ Notes (JSON)</button><button disabled id="printReport">Print or save as PDF</button></div></div>
 </section>
 <section class="panel"><div class="row"><h2 id="summary">Summary</h2><small id="explain"></small></div>
 <table id="summaryTable"><thead><tr><th>Sensor</th><th>Low</th><th>Average</th><th>High</th><th>Change</th><th>Readings</th></tr></thead><tbody id="totals"></tbody></table>
@@ -528,11 +555,18 @@ label.pick:hover{background:var(--surface)}
 <details><summary>Moisture trend</summary>
 <p class="muted">Water in the air at the start and end of this time range. A rate needs at least 10 minutes of readings. Temperature, gaps and desiccant all affect it, so it cannot prove a leak on its own.</p>
 <div class="scroll"><table><thead><tr><th>Sensor</th><th>Start g/m³</th><th>End g/m³</th><th>g/m³ per hour</th></tr></thead><tbody id="rates"></tbody></table></div></details>
-<details><summary>Compare sensors side by side</summary>
-<p>Put the probes together, let them settle, then select that stable period above and choose the sensor you trust most.</p>
-<p><label>Reference <select id="reference"></select></label></p>
-<p class="muted">Each offset is the reference minus that sensor. It only means something if the probes shared the same air. Nothing here changes your readings.</p>
-<div class="scroll"><table><thead><tr><th>Sensor</th><th>Pairs</th><th id="offsetUnit">Offset °C</th><th>RH points</th></tr></thead><tbody id="offsets"></tbody></table></div><p class="muted" id="binSize"></p></details>
+<details id="comparison"><summary>Compare sensors side by side</summary>
+<p>Place the probes together and choose a stable period in History. Each reference contributes equally to the mean. The comparison uses raw readings and skips intervals missing any reference.</p>
+<div class="row compareTitle"><strong>Reference sensors</strong><small id="refCount"></small></div>
+<div class="group" id="reference" role="group" aria-label="Reference sensors"></div>
+<div class="scroll"><table id="comparisonTable"><thead><tr><th>Sensor</th><th>Pairs</th><th>Offset °C</th><th>RH points</th><th class="calControls">Apply</th></tr></thead><tbody id="offsets"></tbody></table></div>
+<div class="row"><small id="binSize" role="status"></small><button class="link calControls" id="refreshComparison">Refresh comparison</button></div>
+<div id="calControls" class="row calControls">
+<div class="group"><label><input type="checkbox" id="calH" checked>Humidity</label><label><input type="checkbox" id="calT" checked>Temperature</label></div>
+<button class="primary" id="reviewCalibration" disabled>Review calibration</button>
+</div>
+<small id="calHint"></small>
+</details>
 <details><summary>Desiccant cycles</summary><p id="cycles"></p></details>
 </section>
 </div>
@@ -592,7 +626,7 @@ label.pick:hover{background:var(--surface)}
 <p class="muted">Settings stay in this tab until you clear them or leave the page. Use a trusted network or the offline builder.</p></section>
 </div></div>
 </section>
-<footer>The Desert Tabby 2.9.1 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
+<footer>The Desert Tabby 2.10.0 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
 </main><div id="reportBody"></div>
 <dialog id="entry"><form>
 <h2 id="formtitle">Log event</h2>
@@ -654,6 +688,7 @@ $('#demo').hidden=!demo
 if(demo){
  $('#keyLabel').hidden=$('#auth').hidden=true
  $('#csv').title='Export simulated chart points'
+ $('#exports small').textContent='Demo CSV contains simulated chart points.'
  $('#local').textContent='Demo files contain simulated points only, and changes stay in this browser.'
  if(location.protocol!=='file:')$('#demo').insertAdjacentHTML('beforeend',' · <a style="padding:1px 6px" href="/">Exit demo</a>')
 }
@@ -730,7 +765,7 @@ function applyPrefs(){
  document.documentElement.dataset.theme=theme()
  document.body.classList.toggle('short',prefs.short)
  canvas.style.height=prefs.height?prefs.height+'px':''
- $('#offsetUnit').textContent='Offset '+unit(1)
+
 }
 applyPrefs()
 pick('range',prefs.range)
@@ -851,9 +886,10 @@ function card(n,manager){
   s+='<div class="value"><span class="kpi"><strong>'+fmt(h)+'</strong><span class="units">% RH</span></span>'+trend(n,h)+'</div>'+
   '<div class="meter'+over+'" aria-hidden="true"><i style="width:'+Math.min(100,Math.max(0,h))+'%"></i>'+(limit==null?'':'<u style="left:'+limit+'%"></u>')+'</div>'+
   '<div class="metrics"><p class="readings"><span>'+fmt(temp(t))+' '+unit(1)+'</span><span class="separator" aria-hidden="true">·</span><span>'+fmt(a,2)+' g/m³</span></p><p class="dew">Dew point '+dew+'</p></div>'
-  if(pr&&b?.ok&&b.serial===pr.serial&&b.ts===ts)
-   s+='<small>Adjusted · '+fmt(temp(t+pr.dt),2)+' '+unit(1)+' · '+fmt(Math.min(100,Math.max(0,h+pr.dh)),2)+'% RH</small>'
-  else if(pr)s+='<small>Calibration paused · waiting for a reading from probe '+esc(pr.serial)+'</small>'
+  const original=live.rawNodes?.[n]
+  if(live.applied?.[n]&&original)
+   s+='<small class="calLine"><b>Calibrated</b> · Raw '+fmt(original[2],2)+'% RH · '+fmt(temp(original[1]),2)+' '+unit(1)+'</small>'
+  else if(pr&&(pr.dt||pr.dh)&&pr.serial!==b?.serial)s+='<small>Calibration paused · different probe serial</small>'
   s+='<div class="foot"><span class="meta" title="'+new Date(ts*1000).toLocaleString()+(r?' · '+r+' dBm':'')+'">'+(connected?(age<5?'Just now':ageLabel(age)+' ago'):date(ts))+(prefs.short||r==null?'':' · '+signal(r))+'</span>'+
    (manager?'':'<button class="link limit-btn'+(limit==null?'':' has-limit')+'" data-limit="'+name+'">'+(limit==null?'Set limit':'Limit '+limit+'%')+'</button>')+'</div>'
  }
@@ -1000,7 +1036,7 @@ function appendReadings(previous){
  if(!data||fixed||managing||building||document.hidden)return
  let changed=false
  for(const n of assigned()){
-  const row=live.nodes[n]
+  const row=(data.raw?live.rawNodes:live.nodes)?.[n]
   if(!row||live.recorded[n]!==active||live.sampleIds?.[n]===previous?.sampleIds?.[n])continue
   const [ts,t,h,a]=row
   const v=data.nodes[n],last=v?.rows.at(-1)
@@ -1046,7 +1082,7 @@ function accept(state){
  if(first)active=projectIn(startHash)||active
  if(!title(active)||archived('project',active))active=1
  nav();cards()
- if(!first&&previous.revision===state.revision)return previous
+ if(!first&&previous.revision===state.revision&&previous.calibrationRevision===state.calibrationRevision)return previous
  initialized=true
  if(first&&startHash==='#sensors')toggleManager()
  else if(first&&startHash==='#firmware')showBuilder()
@@ -1336,13 +1372,7 @@ async function get(url,signal){
 // Use common time bins and show relative offsets without changing raw measurements.
 function analyze(){
  const nodes=Object.entries(data.nodes).filter(([n])=>!hidden.has(n))
- $('#reportHead').textContent=(demo?'SIMULATED · ':'')+title(active)+' · '+date(data.start)+' – '+date(data.end)+' · '+unit(metric())
- const ref=$('#reference'),before=ref.value
- if(ref.dataset.list!==JSON.stringify(nodes.map(([n])=>[n,display(n)]))){
-  ref.dataset.list=JSON.stringify(nodes.map(([n])=>[n,display(n)]))
-  ref.replaceChildren(...nodes.map(([n])=>new Option(display(n),n)))
-  if(nodes.some(([n])=>n===before))ref.value=before
- }
+ $('#reportHead').textContent=(demo?'SIMULATED · ':'')+title(active)+' · '+date(data.start)+' – '+date(data.end)+' · '+unit(metric())+(data.raw?' · Raw readings':data.calibrated?' · Calibrated':'')
  const rates=[]
  for(const [n,v] of nodes){
   const [a,b]=v.edges,hours=(b[0]-a[0])/3600
@@ -1350,30 +1380,7 @@ function analyze(){
   rates.push('<tr><td>'+caption(n)+'</td><td>'+fmt(a[3],2)+'</td><td>'+fmt(b[3],2)+'</td><td>'+rate+'</td></tr>')
  }
  $('#rates').innerHTML=rates.join('')
- const size=Math.max(60,data.step)
- function bins(v){
-  const map=new Map()
-  for(const r of v.rows){
-   const ts=Math.floor(r[0]/size)
-   const line=map.get(ts)||[0,0,0]
-   line[0]+=r[5];line[1]+=r[1]*r[5];line[2]+=r[2]*r[5];map.set(ts,line)
-  }
-  return map
- }
- const base=ref.value?bins(data.nodes[ref.value]):new Map()
- const offsets=[]
- for(const [n,v] of nodes){
-  if(n===ref.value)continue
-  let dt=0,dh=0,count=0
-  for(const [t,r] of bins(v)){
-   const b=base.get(t)
-   if(!b)continue
-   count++;dt+=b[1]/b[0]-r[1]/r[0];dh+=b[2]/b[0]-r[2]/r[0]
-  }
-  offsets.push('<tr><td>'+caption(n)+'</td><td>'+count+'</td><td>'+(count>=5?fmt(tempChange(dt/count),2):'—')+'</td><td>'+(count>=5?fmt(dh/count,2):'—')+'</td></tr>')
- }
- $('#offsets').innerHTML=offsets.join('')
- $('#binSize').textContent='Compared in matching '+size+' s steps. Needs at least five pairs and two visible sensors.'
+ compareSensors()
  let dry=null,summary=[]
  for(const [ts,note] of data.events){
   const match=note.match(/^Sieves (added|removed) · ([0-9.]+) g/)
@@ -1384,7 +1391,143 @@ function analyze(){
  if(dry)summary.push('Open cycle · '+dry[1]+' g added at '+date(dry[0]))
  $('#cycles').textContent=summary.join('   /   ')||'Press Log event and choose “Sieves added”, then “Sieves removed” later, weighing the same basket each time. Both must be inside this time range.'
 }
-$('#reference').onchange=analyze
+// Pin a raw comparison window while the history chart continues to update.
+const referenceSets=new Map(),excludedTargets=new Map()
+let comparisonView,comparisonKey='',comparisonRequest
+const chosen=(selector)=>[...document.querySelectorAll(selector+':checked')].map(el=>el.value)
+const signed=v=>v==null?'—':(v>0?'+':'')+fmt(v,2)
+function resetComparison(){
+ comparisonRequest?.abort()
+ comparisonView=null;comparisonKey=''
+ $('#offsets').replaceChildren()
+ $('#reviewCalibration').disabled=true
+ $('#calHint').textContent='';$('#binSize').textContent=''
+}
+function demoComparison(names,refs){
+ const width=Math.max(60,data.step),all=new Map()
+ for(const name of names){
+  const per=new Map()
+  for(const [ts,t,h] of data.nodes[name].rows){
+   const id=Math.floor(ts/width),item=per.get(id)||[0,0,0]
+   item[0]+=t;item[1]+=h;item[2]++;per.set(id,item)
+  }
+  all.set(name,per)
+ }
+ const rows={}
+ for(const name of names){
+  const total=[0,0];let pairs=0
+  for(const [id,row] of all.get(name)){
+   const values=refs.map(n=>all.get(n).get(id))
+   if(values.some(v=>!v))continue
+   for(const j of [0,1])total[j]+=values.reduce((s,r)=>s+r[j]/r[2],0)/refs.length-row[j]/row[2]
+   pairs++
+  }
+  rows[name]={pairs,dt:pairs>=5?total[0]/pairs:null,dh:pairs>=5?total[1]/pairs:null}
+ }
+ return {width,refs,rows,end:data.end}
+}
+function calibrationChoice(){
+ const axes=($('#calT').checked?'t':'')+($('#calH').checked?'h':'')
+ const targets=chosen('#offsets input')
+ const view=comparisonView
+ let issue=''
+ if(!view||demo)issue='Preview only'
+ else if(view.refs.some(n=>!calEligible(n,view.rows[n])))issue='Choose references with a known serial and at least five matching intervals in this project.'
+ else if(!targets.length)issue='Select at least one probe to adjust.'
+ else if(!axes)issue='Select humidity, temperature or both.'
+ else if(targets.some(n=>(axes.includes('h')&&Math.abs(view.rows[n].dh)>30)||(axes.includes('t')&&Math.abs(view.rows[n].dt)>10)))issue='An offset exceeds 30 RH points or 10 °C. Check the probes and time range.'
+ $('#reviewCalibration').disabled=!!issue
+ $('#calHint').textContent=demo?'Preview only. Apply offsets on your live logger.':issue||'Adjust '+targets.length+' probe'+(targets.length===1?'':'s')+'. Unchecked measurements keep their existing offsets.'
+ return issue?null:{axes,targets,preview:view}
+}
+function calEligible(n,row){
+ return row.pairs>=5&&row.serial&&row.serial!=='00000000'&&owner(n)===active&&!archived('sensor',n)
+}
+function drawComparison(view,names){
+ comparisonView=view
+ const excluded=excludedTargets.get(active)||new Set()
+ $('#offsets').innerHTML=names.map(n=>{
+  const row=view.rows[n],ref=view.refs.includes(n)
+  const single=ref&&view.refs.length===1
+  const okay=calEligible(n,row)
+  const box='<input type="checkbox" value="'+esc(n)+'" aria-label="Apply offsets to '+caption(n)+'" '+(!okay?'disabled':excluded.has(n)||single?'':'checked')+'>'
+  const model=boardsOf(n)[0]?.sensor
+  const sub=[ref?'Reference':'',model&&model!=='SHT4x'?model:'',!demo&&!okay?'Unavailable':''].filter(Boolean).join(' · ')
+  return '<tr style="--ink2:'+color(n)+'"><td><b>'+caption(n)+'</b><small>'+esc(sub)+'</small></td><td>'+row.pairs+'</td><td>'+signed(row.dt)+'</td><td>'+signed(row.dh)+'</td><td class="calControls">'+(demo?'—':box)+'</td></tr>'
+ }).join('')
+ $('#binSize').textContent='Raw readings through '+date(view.end)+' · '+view.width+' s intervals · At least 5 pairs required.'
+ calibrationChoice()
+}
+async function compareSensors(force=false){
+ if(!data||(!force&&!demo&&!$('#comparison').open))return
+ const names=Object.keys(data.nodes).filter(n=>!hidden.has(n))
+ const chosenRefs=referenceSets.get(active)||new Set(names.slice(0,1))
+ const refs=names.filter(n=>chosenRefs.has(n))
+ const key=JSON.stringify([active,names,refs,span(),fixed,live.calibrationRevision,live.revision])
+ if(!force&&key===comparisonKey)return
+ resetComparison()
+ comparisonKey=key
+ $('#calControls').hidden=demo
+ const list=$('#reference')
+ const html=names.map(n=>'<label><input type="checkbox" value="'+esc(n)+'" '+(refs.includes(n)?'checked':'')+'>'+caption(n)+'</label>').join('')
+ if(list.dataset.names!==JSON.stringify(names)||list.dataset.project!==String(active)){
+  list.innerHTML=html;list.dataset.names=JSON.stringify(names);list.dataset.project=active
+ }else for(const el of list.querySelectorAll('input'))el.checked=refs.includes(el.value)
+ $('#refCount').textContent=refs.length>1?'Mean of '+refs.length+' probes':refs.length?'Single reference':'None selected'
+ if(names.length<2||!refs.length){
+  $('#binSize').textContent=names.length<2?'Show two or more sensors in History.':'Select a reference above.'
+  return
+ }
+ if(demo)return drawComparison(demoComparison(names,refs),names)
+ $('#binSize').textContent='Comparing raw readings…'
+ const request=comparisonRequest=new AbortController()
+ const query=new URLSearchParams({project:active,seconds:span(),end:data.end})
+ for(const n of names)query.append('sensor',n)
+ for(const n of refs)query.append('ref',n)
+ try{
+  const result=await get('/comparison?'+query,request.signal)
+  if(request===comparisonRequest&&!request.signal.aborted)drawComparison(result,names)
+ }catch{
+  if(!request.signal.aborted)$('#binSize').textContent='Could not compare readings. Refresh the comparison to try again.'
+ }
+}
+$('#comparison').ontoggle=()=>{if($('#comparison').open&&!printing)compareSensors(true)}
+$('#reference').onchange=()=>{
+ referenceSets.set(active,new Set(chosen('#reference input')))
+ compareSensors(true)
+}
+$('#offsets').onchange=({target})=>{
+ const excluded=excludedTargets.get(active)||new Set()
+ if(target.checked)excluded.delete(target.value);else excluded.add(target.value)
+ excludedTargets.set(active,excluded)
+ calibrationChoice()
+}
+$('#calControls').onchange=calibrationChoice
+$('#refreshComparison').onclick=()=>compareSensors(true)
+$('#reviewCalibration').onclick=()=>{
+ const selection=calibrationChoice()
+ if(!selection)return
+ const {axes,targets,preview}=selection
+ const fields=targets.map(n=>{
+  const r=preview.rows[n]
+  const changes=[]
+  if(axes.includes('h'))changes.push(signed(r.oldH)+' → '+signed(r.dh)+' RH points')
+  if(axes.includes('t'))changes.push(signed(r.oldT)+' → '+signed(r.dt)+' °C')
+  const label=display(n)==='SHT-'+r.serial?caption(n):caption(n)+' · '+esc(r.serial)
+  return '<dt>'+label+'</dt><dd>'+changes.join(' &nbsp; · &nbsp; ')+'</dd>'
+ }).join('')
+ const body='<p><b>Reference mean · '+preview.refs.map(caption).join(' + ')+'</b></p><p>'+date(preview.end-preview.seconds)+' – '+date(preview.end)+'</p>'+
+  '<p>Current → new offsets. These replace the selected corrections for each serial across history, reports, exports and live alerts. Raw readings are preserved.</p><dl>'+fields+'</dl>'+
+  input('calNote','Calibration note (optional)','','maxlength="80" placeholder="Overnight in the same sealed box"')
+ form('Review calibration',body,'Apply calibration',async()=>{
+  const result=await send('/control',{op:'calibrate',project:preview.project,...selection,note:$('#calNote').value.trim()},45000)
+  const saved=await result.json()
+  workflow.close()
+  notify('Calibration #'+saved.batch+' applied to '+targets.length+' probe'+(targets.length===1?'':'s')+'.')
+  await poll()
+ },null,true,'Apply for everyone')
+}
+
 // Some phones return from print() before the page is captured, so tidy up on afterprint instead.
 function printPage(after){
  addEventListener('afterprint',after,{once:true})
@@ -1396,8 +1539,12 @@ function printColours(on){
 }
 addEventListener('beforeprint',()=>printColours(true))
 addEventListener('afterprint',()=>printColours(false))
-$('#printReport').onclick=()=>{
+$('#printReport').onclick=async()=>{
  if(!live||!data)return
+ if(!comparisonView){
+  await compareSensors(true)
+  if(!data||managing||building)return
+ }
  const oldTitle=document.title;document.title='The Desert Tabby - '+title(active)+' - '+date(data.end)
  const panels=[...document.querySelectorAll('#analysis details')],state=panels.map(e=>e.open)
  document.body.classList.remove('runPrint')
@@ -1414,7 +1561,8 @@ function render(){
  if($('#legend').dataset.labels!==labels){
   $('#legend').innerHTML=labels;$('#legend').dataset.labels=labels
  }
- $('#summary').textContent='Summary · '+unit(m)
+ $('#rawChoice').hidden=demo
+ $('#summary').textContent=(data.raw?'Raw summary':'Summary')+' · '+unit(m)
  $('#totals').innerHTML=nodes.filter(([n])=>!hidden.has(n)).map(([n,{rows,edges}])=>{
   let min=Infinity,max=-Infinity,sum=0,count=0
   for(const r of rows){
@@ -1429,7 +1577,7 @@ function render(){
  }).join('')
  $('#explain').textContent='Change is from the first to the last reading'+(m===2?', in percentage points':'')
  $('#period').textContent=date(data.start)+' – '+date(data.end)
- $('#status').textContent=(fixed?'Paused · ':'')+(demo?'Simulated points':data.step===1?'Every reading':'Averages over '+(data.step<60?data.step+' s':data.step/60+' min')+' · shading shows low to high')
+ $('#status').textContent=(fixed?'Paused · ':'')+(demo?'Simulated points':(data.raw?'Raw · ':data.calibrated?'Calibrated · ':'')+(data.step===1?'Every reading':'Averages over '+(data.step<60?data.step+' s':data.step/60+' min')+' · shading shows low to high'))
  $('#next').disabled=$('#follow').disabled=!fixed
  $('#eventExport').hidden=!data.events.length
  const first=allEvents?0:Math.max(0,data.events.length-8)
@@ -1566,14 +1714,14 @@ async function refresh(reset=false){
  const task=controller=new AbortController()
  const timeout=setTimeout(()=>task.abort(),45000)
  if(reset){
-  data=null;cursor=null;$('#printReport').disabled=true;$('#bundle').hidden=true;$('#moreEvents').hidden=true;$('#legend').replaceChildren();delete $('#legend').dataset.labels;canvas.width=1;$('#eventExport').hidden=true
+  resetComparison();data=null;cursor=null;$('#printReport').disabled=true;$('#bundle').hidden=true;$('#moreEvents').hidden=true;$('#legend').replaceChildren();delete $('#legend').dataset.labels;canvas.width=1;$('#eventExport').hidden=true
   for(const sel of ['#period','#events','#totals','#tip','#rates','#offsets','#cycles'])$(sel).textContent=''
   $('#csv').setAttribute('aria-disabled','true');$('#csv').removeAttribute('href')
   $('#status').textContent='Loading…'
  }
  let failed=false
  try{
-  const result=demo?simulate(false):await get('/data?project='+active+'&seconds='+span()+(fixed?'&end='+fixed:''),task.signal)
+  const result=demo?simulate(false):await get('/data?project='+active+'&seconds='+span()+($('#rawView').checked?'&raw=1':'')+(fixed?'&end='+fixed:''),task.signal)
   if(controller!==task)return
   data=result
   if(!fixed&&!demo&&live&&Object.values(live.nodes).some(row=>row[0]>data.end))syncSoon()
@@ -1592,6 +1740,7 @@ async function refresh(reset=false){
 $('#back').onclick=()=>{if(data){fixed=data.start;refresh(true)}}
 $('#next').onclick=()=>{if(data){fixed=data.end+span();if(fixed>=(live?.now||Date.now()/1000)-10)fixed=0;refresh(true)}}
 $('#follow').onclick=()=>{fixed=0;refresh(true)}
+$('#rawView').onchange=()=>refresh(true)
 $('#range').onchange=()=>{allEvents=false;refresh(true)}
 $('#metric').onchange=()=>{if(data)render()}
 $('#legend').onchange=({target:t})=>{t.checked?hidden.delete(t.value):hidden.add(t.value);if(data)render()}
@@ -1974,12 +2123,16 @@ function configure(n){
  $('#profile').disabled=noProbe
  $('#profile').onclick=()=>{
   const same=pr?.serial===b.serial
-  edit(display(n)+' · calibration','<p>Compare this probe with one you trust, side by side in the same air. Enter how much to add to this probe’s reading. The card then shows an extra adjusted line. The chart, alerts and exports keep the original readings.</p><p class="muted">Probe '+esc(b.serial)+'. Enter zeros to remove an adjustment.</p>'+
+  edit(display(n)+' · calibration','<p>Enter offsets to add to the raw readings. They apply to this probe’s history, reports, alerts and exports. For automatic offsets use Tests and tools → Compare sensors side by side on the project dashboard.</p><p class="muted">Probe '+esc(b.serial)+'. Enter zeros to remove an adjustment.</p>'+
    input('deltaT','Add to temperature (°C)',same?pr.dt:0,'type="number" step=".01" min="-10" max="10" required')+
    input('deltaH','Add to humidity (RH points)',same?pr.dh:0,'type="number" step=".01" min="-30" max="30" required')+
    input('source','Compared with what, and how','','maxlength="80" required placeholder="Reference A, 2 h in the same box"'),
    'Save calibration',()=>({op:'profile',sensor:n,project,serial:b.serial,dt:num('#deltaT'),dh:num('#deltaH'),note:$('#source').value}),()=>configure(n))
-  if(same)$('#source').value=pr.note
+  if(same){
+   $('#source').value=pr.note
+   $('#fields').insertAdjacentHTML('beforeend',action('clearOffsets','Reset both offsets to zero'))
+   $('#clearOffsets').onclick=()=>{$('#deltaT').value='0';$('#deltaH').value='0';$('#source').value='Reset to raw readings'}
+  }
  }
 }
 function maintenance(){
@@ -2035,7 +2188,7 @@ function runReport(r){
  (r.initial==null?'':'<p>Batch '+esc(r.batch)+' · tare '+pretty(r.tare,' g')+' · gross '+pretty(r.initial)+' → '+pretty(r.final,' g')+' · net start '+pretty(r.initial-r.tare,' g')+' · gain '+pretty(r.gain,' g')+'</p>')+
  r.doors.map((t,i)=>'<p>Door closed '+when(t)+' · ≤ '+r.goal+'% RH · '+(r.recovered[i]==null?'no recovery observed':pretty(r.recovered[i],' s'))+'</p>').join('')+'</section>'
 }
-const methodology='<p class="muted">Based on original readings. Each inside reading is compared with the nearest room reading within 5 seconds. The trend uses the first and last water-in-air values, at least 10 minutes apart, and heat or desiccant can affect it. Recovery is the first reading at or below the target after each door closure, so gaps can delay it.</p>'
+const methodology='<p class="muted">Uses the current calibration for each matching probe, including earlier readings. Each inside reading is compared with the nearest room reading within 5 seconds. The trend uses the first and last water-in-air values, at least 10 minutes apart, and heat or desiccant can affect it. Recovery is the first reading at or below the target after each door closure, so gaps can delay it.</p>'
 function markDoor(r,project){return edit('Door closed?','<p>Press the button as you close the door. The report then shows how long humidity took to reach '+r.goal+'% RH.</p>','Mark closed now',()=>({op:'door',project,rid:r.rid}),()=>showLab())}
 async function showLab(alertView=false){
  const project=active
@@ -2046,7 +2199,7 @@ async function showLab(alertView=false){
  if(alertView){
   const fresh=info.alerts.filter(a=>!a.ack),again=()=>showLab(true)
   $('#fields').innerHTML=(demo?'<p>The live server records high humidity, silent sensors and probe faults here. The demo has none.</p>':
-   '<p class="muted">Recorded by the server, even while this page is closed. Set limits with “Set limit” on a sensor card.</p>')+
+   '<p class="muted">Humidity limits use calibrated readings. Earlier alerts keep their recorded peaks. Set limits with “Set limit” on a sensor card.</p>')+
    (fresh.length>1?group(action('ackAll','Mark all as read')):'')+
    (info.alerts.map(a=>section('<div class="row"><h3>'+caption(a.sensor)+' · '+esc(a.kind)+'</h3>'+(a.closed?'':'<span class="tag offline">Now</span>')+'</div><p>'+when(a.opened)+(a.closed?' – '+when(a.closed):'')+(a.peak!=null?' · highest '+pretty(a.peak,'%'):'')+'</p>'+(a.ack?'<small>Read</small>':action('ack'+a.aid,'Mark as read')))).join('')||(demo?'':'<p>Nothing has happened in this project yet.</p>'))+
    (demo?'':'<div class="device"><h3>Phone notifications</h3><p id="push">Checking…</p><button type="button" id="testPush" hidden>Send a test message</button></div>')+

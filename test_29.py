@@ -117,10 +117,10 @@ if os.getenv('BROWSER_TEST'):
             page.screenshot(path=str(Path(os.environ['TEST_EXPORT'])/'sensors29.png'))
         page.click('#settings')
         page.click('#software')
-        result=dict(installed=server.VERSION,latest='2.9.2',available=True,supported=True,commit='a'*40)
+        result=dict(installed=server.VERSION,latest='2.10.1',available=True,supported=True,commit='a'*40)
         with patch.object(updates,'check',return_value=(result,{})):
             page.click('#submit')
-            page.wait_for_function("document.querySelector('#submit').textContent==='Update to 2.9.2'")
+            page.wait_for_function("document.querySelector('#submit').textContent==='Update to 2.10.1'")
             if os.getenv('TEST_EXPORT'):
                 page.screenshot(path=str(Path(os.environ['TEST_EXPORT'])/'updates29.png'))
         # Confirm the browser submits exactly the displayed commit and reloads on a matching health reply.

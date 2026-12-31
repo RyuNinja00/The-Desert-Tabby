@@ -31,6 +31,9 @@ static void encodeFor(Outbox *queue,const char *version,const char *name,const c
     if(ok) snprintf(values,sizeof values,",\"t\":%.3f,\"h\":%.3f",queue->current.t,queue->current.h);
     int pos=snprintf(packet,sizeof packet,
         "{\"id\":\"%s\",\"board\":\"%s\",\"serial\":\"%08X\",\"sensor\":\"%s\",\"signal\":%d,"
+#if defined(ARDUINO_RASPBERRY_PI_PICO_W)
+        "\"controller\":\"picow\","
+#endif
         "\"fw\":\"%s\",\"boot\":\"%s\",\"seq\":%u,\"interval\":%u,\"up\":%u,"
         "\"queued\":%u,\"dropped\":%u,\"ok\":%s%s,\"history\":[",
         name,chip,(unsigned)sn,model,signal,version,sessionId,(unsigned)queue->current.seq,interval,

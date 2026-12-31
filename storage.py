@@ -1,5 +1,6 @@
 """Schema upgrade, exact log, and disposable time summaries. All times UTC epoch seconds."""
-import json, math, re
+import json, math, re, threading
+from collections import OrderedDict
 
 def migrate(db):
     if db.execute('pragma user_version').fetchone()[0]>29:
@@ -32,6 +33,8 @@ def migrate(db):
     create index if not exists outstanding on alerts(sensor,kind,closed);
     create table if not exists archived(kind text,name text,primary key(kind,name));
     create table if not exists profiles(pid integer primary key,sensor text,serial text,ts real,dt real,dh real,note text);
+    create index if not exists probe_profiles on profiles(sensor,serial,pid);
+    create table if not exists calibrations(batch integer primary key,project integer,ts real,details text);
     create table if not exists runs(rid integer primary key,project integer,started real,ended real,details text);
     create unique index if not exists one_run on runs(project) where ended is null;
     create table if not exists bins(project integer,id text,width integer,b integer,
@@ -93,6 +96,71 @@ def numeric(x,lo,hi):
 
 def absolute(t,h):
     return round(216.7*6.112*math.exp(17.62*t/(243.12+t))*h/100/(273.15+t),3)
+
+def profiles(db):
+    """Keep the newest correction for each physical probe, including replaced probes."""
+    return {(n,sn):(pid,dt,dh) for n,sn,pid,dt,dh in db.execute("""
+        select sensor,serial,pid,dt,dh from profiles
+        where pid in (select max(pid) from profiles group by sensor,serial)""")
+        if sn and sn!='00000000' and (dt or dh)}
+
+def correct(profile,t,h,ah):
+    if not profile: return t,h,ah
+    _,dt,dh=profile
+    t=round(t+dt,9)
+    h=max(0.,min(100.,round(h+dh,9)))
+    return t,h,absolute(t,h)
+
+def readings(db,project,name,start,end,offsets):
+    for ts,t,h,a,sn in db.execute("""select ts,t,h,ah,serial from samples where project=? and id=?
+            and ts between ? and ? order by ts,sid""",(project,name,start,end)):
+        yield ts,*correct(offsets.get((name,sn)),t,h,a),sn
+
+# Values must be adjusted before averaging. Clipping RH, computing absolute humidity
+# and replacing a probe are all nonlinear. Cache only complete, append-only buckets.
+# A replay changes the raw count. A new calibration changes the profile keys.
+_cache=OrderedDict()
+_cache_lock=threading.Lock()
+
+def adjusted_rows(db,name,project,start,end,step,offsets):
+    relevant=tuple((sn,v) for (n,sn),v in offsets.items() if n==name)
+    if not relevant: return rows(db,name,project,start,end,step)
+    if step==1:
+        return [(ts,t,h,a,ts,1,t,t,h,h,a,a) for ts,t,h,a,_ in readings(db,project,name,start,end,offsets)]
+    path=db.execute('pragma database_list').fetchone()[2]
+    result=[]
+    for raw in rows(db,name,project,start,end,step):
+        last,first,count=raw[0],raw[4],raw[5]
+        slot=int(first//step)*step
+        key=(path,project,name,relevant,step,first,last,count)
+        cacheable=path and start<=slot and slot+step<=end
+        if cacheable:
+            with _cache_lock:
+                if key in _cache:
+                    result.append(_cache[key])
+                    _cache.move_to_end(key)
+                    continue
+        # first and last are the actual in-window sample timestamps, even at partial edges.
+        values=[v[1:4] for v in readings(db,project,name,first,last,offsets)]
+        metrics=list(zip(*values))
+        row=(last,*(round(sum(m)/count,3) for m in metrics),first,count,
+             *(v for m in metrics for v in (min(m),max(m))))
+        if cacheable:
+            with _cache_lock:
+                _cache[key]=row
+                if len(_cache)>40000: _cache.popitem(last=False)
+        result.append(row)
+    return result
+
+def check_limit(db,n,p,sn,stamp,profile):
+    """Re-evaluate a live limit on a profile change. Leave closed episodes alone."""
+    rule=db.execute('select limit_rh,timeout from rules where sensor=?',(n,)).fetchone()
+    if not rule or rule[0] is None: return
+    row=db.execute("""select ts,t,h,ah,serial from samples where id=? and project=?
+        order by ts desc,sid desc limit 1""",(n,p)).fetchone()
+    if not row or row[4]!=sn or stamp-row[0]>rule[1]: return
+    h=correct(profile,*row[1:4])[1]
+    episode(db,p,n,'High RH',stamp,humid(db,n,h,rule[0]),h)
 
 def episode(db,p,n,kind,stamp,active,peak=None):
     row=db.execute('select aid,project from alerts where sensor=? and kind=? and closed is null',(n,kind)).fetchone()
@@ -163,10 +231,13 @@ def receive_scan(db,data,ip,stamp):
     check(isinstance(items,list) and len(items)==8 and all(isinstance(x,dict) for x in items))
     first=items[0]
     chip=first['board'][:8]
+    controller=first.get('controller','esp32')
+    check(controller in ('esp32','picow'))
     check(re.fullmatch('[A-F0-9]{8}',chip) and re.fullmatch('[A-F0-9]{16}',first['boot']))
     check(type(first['seq']) is int and 1<=first['seq']<=4294967295)
     ports=[]
     for port,d in enumerate(items):
+        check(d.get('controller','esp32')==controller)
         check(d['board']==f'{chip}-{port}' and d['boot']==first['boot'] and d['seq']==first['seq'])
         check(d['sensor']=='SHT4x' and d['id']=='SHT-'+d['serial'])
         check(isinstance(d['history'],list) and len(d['history'])<=6)
@@ -208,7 +279,7 @@ def receive_scan(db,data,ip,stamp):
     if newer:
         # A moved probe's previous port becomes empty, even if it is later unplugged.
         last=[sn if not ports[i] and sn not in ports else ports[i] for i,sn in enumerate(last)]
-        state=dict(chip=chip,address=address,ts=stamp,ip=ip,ports=ports,last=last,replaced=replaced,
+        state=dict(chip=chip,controller=controller,address=address,ts=stamp,ip=ip,ports=ports,last=last,replaced=replaced,
                    errors=errors,boot=first['boot'],seq=first['seq'],interval=first['interval'])
         db.execute('insert or replace into muxes values(?,?)',(chip,json.dumps(state)))
     return {'accepted':255}
@@ -279,6 +350,11 @@ def receive(db,d,ip,stamp,multiplexed=False,port=None,recovered=False):
             db.execute('insert or replace into board_models values(?,?)',(board,model))
             db.execute('insert or replace into diagnostics values(?,?)',(board,json.dumps(diag)))
         if not enabled(db,n,p): continue
+        # Only the original sensor values go into samples and bins.
+        if valid and rule[0] is not None and serial and serial!='00000000':
+            profile=db.execute("""select pid,dt,dh from profiles where sensor=? and serial=?
+                                    order by pid desc limit 1""",(n,serial)).fetchone()
+            h=correct(profile,t,h,None)[1]
         high=valid and rule[0] is not None and h>rule[0]
         if fresh and age<=rule[1]*1000 and p==owner(db,n,stamp):
             for kind in ('Offline','Duplicate name'):

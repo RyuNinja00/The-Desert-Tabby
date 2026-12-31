@@ -69,6 +69,12 @@ corrupt=sweep(4,{0:a,1:b,7:c})
 corrupt['channels'][7]['t']=999
 api('/sample',corrupt,400)
 api('/sample',sweep(4,{1:a,4:a}),400)
+assert state['muxes']['AABBCCDD']['controller']=='esp32'
+mixed=sweep(4,{0:a,1:b})
+mixed['channels'][7]['controller']='picow'
+api('/sample',mixed,400)
+for channel in mixed['channels']:channel['controller']='unsupported'
+api('/sample',mixed,400)
 assert api()['muxes']['AABBCCDD']['seq']==3
 api('/sample',sweep(1,{3:a,6:c},'0000001122334456'))
 with closing(sqlite3.connect(server.DB)) as db:
@@ -111,10 +117,10 @@ if os.getenv('BROWSER_TEST'):
             page.screenshot(path=str(Path(os.environ['TEST_EXPORT'])/'sensors29.png'))
         page.click('#settings')
         page.click('#software')
-        result=dict(installed=server.VERSION,latest='2.9.1',available=True,supported=True,commit='a'*40)
+        result=dict(installed=server.VERSION,latest='2.10.1',available=True,supported=True,commit='a'*40)
         with patch.object(updates,'check',return_value=(result,{})):
             page.click('#submit')
-            page.wait_for_function("document.querySelector('#submit').textContent==='Update to 2.9.1'")
+            page.wait_for_function("document.querySelector('#submit').textContent==='Update to 2.10.1'")
             if os.getenv('TEST_EXPORT'):
                 page.screenshot(path=str(Path(os.environ['TEST_EXPORT'])/'updates29.png'))
         # Confirm the browser submits exactly the displayed commit and reloads on a matching health reply.

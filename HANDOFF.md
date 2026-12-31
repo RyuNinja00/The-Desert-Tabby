@@ -1,8 +1,8 @@
-# The Desert Tabby 2.9.0 · engineering and operations handoff
+# The Desert Tabby 2.10.0 · engineering and operations handoff
 
 ## Start here
 
-The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each direct probe uses 0x44. A WROOM-32 can also select up to eight independent 0x44 probes through one TCA9548A. A local server collects samples even when every browser is closed.
+The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each direct probe uses 0x44. A WROOM-32 or Pico W can also select up to eight independent 0x44 probes through one TCA9548A. A local server collects samples even when every browser is closed.
 
 Use the top-level files on main for the complete service. Upgrade the collector before changing the bridge or flashing boards. This implementation has been compiled and exercised against synthetic readings in local browsers. Physical boards, deployed Unraid and a long hardware soak remain open verification tasks.
 
@@ -25,10 +25,26 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 | 2.7 | Status line, card trends, editable notes, phone notifications, themes, °F display, address routing and the fixes below. |
 | 2.8 | WROOM-32 TCA9548A profile, independent channel histories and mixed-model wine fridge preset. |
 | 2.9 | Automatic eight-port scans, serial-based identity, editable display names and application updates. |
+| 2.9.1 | Pico W TCA9548A discovery, shield wiring and controller-aware firmware rebuilds. |
+| 2.10.0 | Multiple equal-weight references, atomic profile updates, calibrated history and dual exports. |
+
+## 2.10.0 Calibration
+
+- Read [the operator walkthrough](README.md#calibrate-against-multiple-probes). A window is pinned when a comparison is fetched. Refresh to include new readings. The mean uses the intersection of all reference time slots. A target can use only its own subset of that intersection. Each slot weighs all reference means equally, regardless of sample count.
+- `GET /comparison` takes the same project, seconds and end as History plus repeated `sensor` and `ref` keys. `POST /control` with `op=calibrate` takes the returned `preview`, the project, target IDs, axes (`t`, `h` or `th`) and optional note. The writer recomputes the preview, validates serials, current ownership and matching intervals, then saves the selected profiles and audit entry atomically. It refuses stale previews. The dashboard performs this once on operator confirmation. It never rebalances sensors automatically after separation.
+- The schema stays at 29 with an additive `calibrations` table and profile lookup index. Keep `samples` and `bins` raw. `storage.correct` adjusts temperature and RH once per sample and derives absolute humidity before aggregating. The bounded in-process cache uses the database, project, sensor, profile versions and raw bucket boundaries and counts. Append-only replay changes a count. Profile edits invalidate the cached results. The first long calibrated query after a restart can take longer.
+- Run `BROWSER_TEST=1 python3 test_calibration.py` along with the regression suite. This tests differing rates, a missing reference, serial replacement, frozen windows, raw data retention, CSV and ZIP, replay, alerts, runs, and a humidity-only application on desktop and mobile layouts.
+
+## 2.9.1 Pico W
+
+- See [Pico W setup](FIRMWARE.md#pico-w-with-keyestudio-ks3017). Build `picow` for RP2040 with Arduino-Pico 5.5.0. GP20/GP21 go to I²C0 for automatic scans. Direct mode retains GP4/GP5. The Pico 2 W is a separate target.
+- The Pico W includes `controller: "picow"` on each channel. The logger stores it in the scan details and assumes `esp32` when absent. The 2.9.0 collector accepts both payloads but its Build firmware shortcut assumes an ESP32.
+- After sketch changes run `python3 build_images.py --target picow`. For distribution, use a clean toolchain path or map its prefix with `-ffile-prefix-map` on C and C++ compilation. Rebuild the cached core too. Check the UF2 payload for local paths in diagnostic strings before publishing. After changing `Pico-W-wiring.svg` or templates run `python3 make_offline.py` to embed the diagram, then `python3 updates.py manifest`. The live builder serves the diagram inside `index.html`.
+- Run the served and standalone browser checks with `TEST_EXPORT` set to a temporary directory. Pass the resulting `mux.profile` and `picow.profile` paths to `test_mux.py` via `TEST_MUX_PROFILE` and `TEST_PICOW_PROFILE`. The sketch tests simulate the bus. Check power, Wi-Fi, discovery and actual probe reads on a physical shield before unattended use.
 
 ## 2.9.0 discovery and updates
 
-- The [firmware guide](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) covers the 512-byte `TABBYA1` profile for the original ESP32. Only `firmware/esp32.json` needs rebuilding. Direct profiles still use the 2.6 template format.
+- The [firmware guide](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) covers the 512-byte `TABBYA1` profile for the original ESP32. The 2.9.0 release rebuilt only `firmware/esp32.json`. Direct profiles still use the 2.6 template format.
 - `POST /sample` carries a switch address in `mux`, a switch fault bitmask in `errors` and exactly eight ordered `channels` sharing chip, boot and sequence. An all-zero serial with `ok=false` marks an unidentified port. Skip it while still draining prior frames. The acknowledgement mask is 255 after a complete commit. Old fixed-channel posts stay separate.
 - A physical port owns its RAM queue. Each queued frame carries the serial at capture. Store a stable stream ID `SHT-XXXXXXXX` and board key `chip-serial` with the original boot and sequence. Replayed samples, calibration, alerts, project ownership and reports use this ID. Never look up a past frame using the current port occupant. An unplugged probe stays in history. API snapshots include the latest port map, missing flags and display names.
 - Schema 29 adds `muxes` (last scan by chip) and `identities` (label and optional model by stable ID). The operator action `identify` edits these settings and may move the probe to a project in the same transaction. It does not rewrite history. Names from fixed-channel 2.8 boards do not automatically migrate to a serial ID.
@@ -178,7 +194,7 @@ python3 test_sensor.py
 python3 test_mux.py
 python3 test_firmware.py
 python3 make_offline.py
-TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.9.0-Firmware.html" python3 test_firmware.py
+TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.10.0-Firmware.html" python3 test_firmware.py
 BROWSER_TEST=1 python3 test.py
 ```
 
@@ -194,9 +210,9 @@ Default TCP port 8787. Reads are visible to the private network. All POSTs requi
 | --- | --- |
 | `GET /` | The embedded dashboard loaded at server startup. |
 | `GET /firmware/<profile>.json` | Allowlisted compressed neutral template with target ID, uncompressed length and CRC32. No settings or credentials. |
-| `GET /live` | Server time, latest readings, project names, owners, configuration revision, last known boards and the project of each last reading. |
-| `GET /data` | Time window, bucket size, per-node graph rows, raw first and last samples, and event notes. |
-| `GET /log.csv` | Raw readings for all nodes recorded in the project and time window, including series hidden in the UI. UTC timestamps. |
+| `GET /live` | Server time, calibrated `nodes`, original `rawNodes`, applied profile IDs, project names, owners, configuration revision, last known boards and the project of each last reading. |
+| `GET /data` | Calibrated graph rows, first and last samples, and event notes. Use `raw=1` for originals. |
+| `GET /log.csv` | Calibrated and original readings plus profile IDs for all nodes recorded in the project and time window, including series hidden in the UI. UTC timestamps. |
 | `POST /sample` | Valid reading, health-only report, or a TCA9548A channels array. Legacy payloads without board metadata remain accepted for valid readings. |
 | `POST /event` | A project ID and note with 1–140 trimmed characters. Timestamp supplied by server. |
 | `POST /projects` | Action `create`, `rename`, `identify` or `move`, with the latest revision. Returns the affected project and updated configuration. |
@@ -206,7 +222,7 @@ Default TCP port 8787. Reads are visible to the private network. All POSTs requi
 | GET /health | Collector version, active release commit, key separation flag, main database file bytes and free bytes. |
 | GET /lab?project=1 | Latest 12 computed run reports, recent profiles and up to 100 episodes, unread first. Add `&alerts=1` to skip run analysis. |
 | GET /bundle.zip | Window CSV files and metadata. Includes overlapping runs and alerts. Requires temporary disk space. |
-| POST /control | Operations `rule`, `ack`, `ackAll`, `noteEdit`, `noteDelete`, `profile`, `archive`, `start`, `door`, `finish`, `checkStart`, `checkStop`. UI payloads and integration tests are executable examples. |
+| POST /control | Operations `rule`, `ack`, `ackAll`, `noteEdit`, `noteDelete`, `profile`, `calibrate`, `archive`, `start`, `door`, `finish`, `checkStart`, `checkStop`. UI payloads and integration tests are executable examples. |
 | POST /notify | Send an empty object. Delivers one test message to NOTIFY_URL. |
 | POST /backup | Send an empty object for a checked, consistent SQLite snapshot of all projects. |
 
@@ -256,7 +272,7 @@ The schema is version 29. Legacy tables receive a default project column where n
 
 The run record binds the project, inside and optional room sensor, starting serials, target, setup, basket ID, tare, gross weights and closure timestamps. The display calculates results from the raw window on demand. Backfilled data can refine an earlier report. Reprint after queues drain. Paired comparisons use the nearest room reading within five seconds. Gaps greater than 35 seconds and changed serials are flagged. A recovery is the first qualifying inside sample following closure, bounded by the next closure or finish. There is no interpolation or sustained-stability test. See the README for mass and trend interpretation.
 
-Each saved calibration entry retains its source, time and offsets. Only the latest matching serial gets an adjusted card line. Recording, limits, CSV, traces and run reports continue to use unadjusted values. Treat these offsets as comparisons. They do not establish traceable accuracy.
+Each saved calibration entry retains its source, time and offsets. The latest profile per sensor and serial applies to live values, history, alert decisions and reports. Saving zeros restores the original readings. Existing alert records are historical. Treat these offsets as comparisons. They do not establish traceable accuracy.
 
 ## Discovery and fault handling
 

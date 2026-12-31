@@ -1,4 +1,4 @@
-"""Exercise the real WROOM sketch with a fake I2C bus, then POST its output to the logger."""
+"""Exercise the real WROOM and Pico W sketches with a fake I2C bus, then POST its output to the logger."""
 import json, os, shutil, sqlite3, struct, subprocess, tempfile, threading, zlib
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -11,11 +11,11 @@ os.environ.update(DB=str(d/'readings.db'),SENSOR_KEY='f'*48)
 import server
 
 # Supply TEST_MUX_PROFILE from test_firmware.py's TEST_EXPORT folder to check browser bytes.
-def preset():
+def preset(pico):
     b=bytearray(512)
     b[:7]=b'TABBYA1'
     b[8:12]=b'Auto'
-    b[423:428]=bytes([21,22,68,10,112])
+    b[423:428]=bytes([20,21,68,10,112] if pico else [21,22,68,10,112])
     struct.pack_into('<I',b,508,zlib.crc32(b[:508]))
     return b
 
@@ -31,8 +31,16 @@ for f in ['WiFi.h','WiFiUdp.h','HTTPClient.h','esp_partition.h','esp_random.h']:
 #include <cstddef>
 #include <cassert>
 #include <string>
+#if defined(TEST_PICO)
+#define ARDUINO_ARCH_RP2040 1
+#define ARDUINO_RASPBERRY_PI_PICO_W 1
+#define PICO_CYW43_SUPPORTED 1
+#define XIP_BASE (reinterpret_cast<uintptr_t>(flash)-0x1E0000)
+struct {unsigned hwrand32(){return 123;} const char *getChipID(){return "11223344ABCDEF12";}} rp2040;
+#else
 #define ARDUINO_ARCH_ESP32 1
 #define CONFIG_IDF_TARGET_ESP32 1
+#endif
 using String=std::string;
 using IPAddress=uint32_t;
 using esp_partition_t=int;
@@ -82,7 +90,14 @@ struct WireBus {
  int target,command,selected=0,idx,failedSelect=-1,missing=-1,outlier=-1;
  int probes[256]={};
  uint8_t frame[6];
+#ifdef TEST_PICO
+ int gpSda=-1,gpScl=-1;
+ void setSDA(int n){gpSda=n;}
+ void setSCL(int n){gpScl=n;}
+ void begin(){assert(gpSda==20&&gpScl==21);}
+#else
  void begin(int sda,int scl){assert(sda==21&&scl==22);}
+#endif
  void setClock(unsigned speed){assert(speed==100000);}
  void beginTransmission(int addr){target=addr;}
  void write(int val){command=val;}
@@ -109,6 +124,11 @@ struct WireBus {
 int main(){
  assert(fread(flash,1,sizeof flash,stdin)==sizeof flash);
  flash[427]^=1;assert(!loadProfile());flash[427]^=1;
+ flash[423]^=1;
+ uint32_t crc=profileCRC(flash,508);memcpy(flash+508,&crc,4);
+ assert(!loadProfile());
+ flash[423]^=1;
+ crc=profileCRC(flash,508);memcpy(flash+508,&crc,4);
  assert(loadProfile());setup();
  for(int i=0;i<6;i++)Wire.probes[1<<i]=i+1;
  Wire.failedSelect=4;Wire.missing=16;loop();
@@ -120,20 +140,40 @@ int main(){
  response=200;loop();Wire.outlier=32;loop();
  Wire.outlier=-1;Wire.probes[128]=0;loop();
  for(int i=0;i<8;i++)assert(!queues[i].pending);
+ memset(Wire.probes,0,sizeof Wire.probes);loop();
+ for(int i=0;i<8;i++)Wire.probes[1<<i]=i+1;
+ loop();
 }
 """)
 compiler=os.environ.get('CXX','g++')
-exe='probe.exe' if os.name=='nt' else 'probe'
-subprocess.run([compiler]+(['c++'] if Path(compiler).stem=='zig' else [])+
-               ['-std=c++17','-I.','main.cpp','-o',exe],cwd=d,check=True)
-cfg=Path(os.environ['TEST_MUX_PROFILE']).read_bytes() if os.getenv('TEST_MUX_PROFILE') else preset()
-reports=[json.loads(line) for line in subprocess.check_output([str(d/exe)],input=cfg,timeout=8).splitlines()]
+def exercise(pico):
+    target='picow' if pico else 'esp32'
+    exe=target+('.exe' if os.name=='nt' else '')
+    subprocess.run([compiler]+(['c++'] if Path(compiler).stem=='zig' else [])+
+                   (['-DTEST_PICO'] if pico else [])+
+                   ['-std=c++17','-I.','main.cpp','-o',exe],cwd=d,check=True)
+    source=os.getenv('TEST_PICOW_PROFILE' if pico else 'TEST_MUX_PROFILE')
+    cfg=Path(source).read_bytes() if source else preset(pico)
+    reports=[json.loads(line) for line in subprocess.check_output([str(d/exe)],input=cfg,timeout=8).splitlines()]
+    first=reports[0]['channels']
+    assert all(c.get('controller','esp32')==target for c in first)
+    assert reports[0]['errors']==4 and len(first)==8
+    assert [r['ok'] for r in first]==[True,True,False,True,False,True,False,False]
+    assert reports[2]['channels'][0]['history'][0][4]==first[0]['serial']==reports[2]['channels'][7]['serial']
+    assert not reports[3]['channels'][5]['ok']
+    assert not reports[5]['errors'] and not any(r['ok'] for r in reports[5]['channels'])
+    assert all(r['ok'] for r in reports[6]['channels'])
+    print(target,'profile, channel selection, faults, discovery, replay, empty and full scans passed')
+    return reports
+
+esp=exercise(False)
+reports=exercise(True)
 first=reports[0]['channels']
-assert reports[0]['errors']==4 and len(first)==8
-assert [r['ok'] for r in first]==[True,True,False,True,False,True,False,False]
-assert reports[2]['channels'][0]['history'][0][4]==first[0]['serial']==reports[2]['channels'][7]['serial']
-assert not reports[3]['channels'][5]['ok']
-print('Profile, one-hot selection, missing and failed channels, discovery and replay passed')
+# Both controllers produce the same readings through the same fault sequence.
+for report in esp:
+    for channel in report['channels']:
+        channel.update(controller='picow',fw='2.9.1')
+assert esp==reports
 
 http=server.ThreadingHTTPServer(('127.0.0.1',0),server.API)
 url='http://127.0.0.1:%d'%http.server_port
@@ -149,6 +189,7 @@ def post(body,status=200):
 assert post(reports[0])==255
 live=json.load(urlopen(url+'/live'))
 assert len(live['boards'])==len(live['nodes'])==4
+assert live['muxes']['ABCDEF12']['controller']=='picow'
 assert post(reports[2])==post(reports[2])==255
 assert post(reports[3])==255
 live=json.load(urlopen(url+'/live'))
@@ -164,5 +205,9 @@ with sqlite3.connect(server.DB) as db:
     assert db.execute('select count(*) from faults').fetchone()[0]==1
     assert db.execute('select count(*) from samples where serial="00000000"').fetchone()[0]==0
 db.close()
+assert post(reports[5])==255
+assert json.load(urlopen(url+'/live'))['muxes']['ABCDEF12']['ports']==[None]*8
+assert post(reports[6])==255
+assert len(json.load(urlopen(url+'/live'))['nodes'])==8
 http.shutdown()
 print('Real sketch to HTTP collector passed, including swapped probe history and disconnect')

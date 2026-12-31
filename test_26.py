@@ -79,7 +79,7 @@ post('/control',dict(op='finish',rid=1,final=183))
 run=read('/lab')['runs'][0]
 assert run['recovered']==[8] and run['gain']==3 and run['gaps']==1 and run['rate']<0
 archive=zipfile.ZipFile(io.BytesIO(urlopen(url+'/bundle.zip').read()))
-assert set(archive.namelist())=={'window.json','samples.csv','events.csv','runs.csv','alerts.csv','faults.csv'}
+assert set(archive.namelist())=={'window.json','samples.csv','calibrated.csv','events.csv','runs.csv','alerts.csv','faults.csv'}
 assert b'Seal test' in archive.read('runs.csv')
 assert read('/health')['separateKeys']
 path=root/'backup.db'
@@ -137,7 +137,7 @@ if os.getenv('BROWSER_TEST'):
         save()
         click('sensors')
         push(16,18)
-        page.wait_for_selector('#cards :text("19.20% RH")')
+        page.wait_for_selector('#cards :text("Raw 18.00% RH")')
         click('lab')
         click('startRun')
         page.fill('#runName','Second seal')
@@ -179,15 +179,15 @@ if os.getenv('BROWSER_TEST'):
         page.wait_for_function('data&&!!fixed')
         frozen=page.evaluate('data.end')
         push(19,19)
-        page.wait_for_function('live.nodes.Inside[2]===19')
+        page.wait_for_function('live.nodes.Inside[2]===20.2&&live.rawNodes.Inside[2]===19')
         assert page.evaluate('data.end')==frozen
         click('follow')
-        page.wait_for_function('data?.nodes.Inside.edges[1][2]===19')
+        page.wait_for_function('data?.nodes.Inside.edges[1][2]===20.2')
         page.evaluate('stream.close();stream.onerror()')
         push(20,20)
-        page.wait_for_function('live.nodes.Inside[2]===20')
+        page.wait_for_function('live.nodes.Inside[2]===21.2&&live.rawNodes.Inside[2]===20')
         page.reload()
-        page.wait_for_function('streamUp&&data?.nodes.Inside.edges[1][2]===20')
+        page.wait_for_function('streamUp&&data?.nodes.Inside.edges[1][2]===21.2')
         assert page.evaluate('document.body.scrollWidth<=innerWidth')
         assert not errors,errors
         b.close()

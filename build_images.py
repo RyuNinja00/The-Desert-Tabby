@@ -6,6 +6,7 @@ ARDUINO={
     'esp8266':'esp8266:esp8266:d1_mini',
     **{n:'esp32:esp32:'+n for n in ['esp32','esp32c3','esp32c5','esp32c6']},
     **{n:'rp2040:rp2040:rpi'+n for n in ['pico','picow','pico2','pico2w']}}
+MUX_TARGETS=('esp32','picow')
 NATIVE=['esp32c2','esp32c2_26','esp32c61']
 TARGETS=list(ARDUINO)+NATIVE
 
@@ -59,8 +60,12 @@ def template(name,d):
                 raise ValueError('Unexpected UF2 layout')
     if b'TABBY22' not in raw and not name.startswith('pico'):
         raise ValueError('Missing profile reader')
-    if name=='esp32' and b'TABBYA1' not in raw:raise ValueError('Missing TCA9548A profile reader')
-    return {**({'mux':2} if name=='esp32' else {}),'version':'2.6','id':name,'length':len(raw),'crc':zlib.crc32(raw),'data':base64.b64encode(gzip.compress(raw,mtime=0)).decode()}
+    if name in MUX_TARGETS:
+        payload=raw
+        if name=='picow':
+            payload=b''.join(raw[i+32:i+288] for i in range(0,len(raw),512))
+        if b'TABBYA1' not in payload:raise ValueError('Missing TCA9548A profile reader')
+    return {**({'mux':2} if name in MUX_TARGETS else {}),'version':'2.6','id':name,'length':len(raw),'crc':zlib.crc32(raw),'data':base64.b64encode(gzip.compress(raw,mtime=0)).decode()}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

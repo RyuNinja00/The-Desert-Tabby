@@ -12,7 +12,7 @@ srv=server.ThreadingHTTPServer(('127.0.0.1',0),server.API)
 url='http://127.0.0.1:%d'%srv.server_port
 threading.Thread(target=srv.serve_forever,daemon=True).start()
 
-def check(binary,id,sensor,usb):
+def check(binary,id,sensor,usb,mux=False):
     img=json.loads((Path('firmware')/(id+'.json')).read_text())
     src=gzip.decompress(base64.b64decode(img['data']))
     if id.startswith('pico'):
@@ -37,6 +37,15 @@ def check(binary,id,sensor,usb):
         assert binary[:len(src)]==src and len(binary)==offset+4096
         cfg=binary[offset:offset+512]
     assert len(cfg)==512
+    if mux:
+        assert id=='picow' and img['mux']==2 and cfg[:8]==b'TABBYA1\0'
+        assert list(cfg[423:428])==[20,21,68,10,112]
+        assert zlib.crc32(cfg[:508])==int.from_bytes(cfg[508:],'little')
+        assert cfg[318:366]==b'f'*48 and cfg[8:13]==b'Auto\0'
+        if os.getenv('TEST_EXPORT'):
+            (Path(os.environ['TEST_EXPORT'])/'picow.profile').write_bytes(cfg)
+            (Path(os.environ['TEST_EXPORT'])/'switch.uf2').write_bytes(binary)
+        return
     assert cfg[:8]==b'TABBY22\x00' and zlib.crc32(cfg[:508])==int.from_bytes(cfg[508:],'little')
     def field(i):return cfg[i:].split(b'\0')[0].decode()
     assert cfg[426]==2
@@ -80,6 +89,7 @@ with sync_playwright() as p:
         page.select_option('#fwBoard',id)
         local_file(id)
         usb=id in ('pico','pico2')
+        assert page.is_visible('#muxToggle')==(id in ('esp32','picow'))
         assert page.locator('#wifiFields').is_hidden()==usb
         for sensor in ('SHT41','SHT45'):
             page.select_option('#fwSensor',sensor)
@@ -113,6 +123,23 @@ with sync_playwright() as p:
     assert page.is_hidden('#fwAgain')
     with page.expect_download() as item:page.click('#fwBuild')
     assert item.value.path().read_bytes()[0x190000+427]==119
+    page.select_option('#fwBoard','picow')
+    local_file('picow')
+    assert page.is_hidden('#picoSwitch') and 'GP4' in page.inner_text('#fwSDA')
+    page.check('#fwMux')
+    page.select_option('#muxAddr','112')
+    assert 'GP20' in page.inner_text('#fwSDA') and 'GP21' in page.inner_text('#fwSCL')
+    assert page.is_visible('#picoSwitch')
+    with page.expect_download() as item:page.click('#picoWiring')
+    assert item.value.path().read_bytes()==Path('Pico-W-wiring.svg').read_bytes()
+    for width in (320,390,1280):
+        page.set_viewport_size({'width':width,'height':900})
+        assert page.evaluate('document.body.scrollWidth<=innerWidth'),width
+    with page.expect_download() as item:page.click('#fwBuild')
+    assert item.value.suggested_filename=='Tabby-picow-Auto-TCA9548A.uf2'
+    check(item.value.path().read_bytes(),'picow',None,False,mux=True)
+    page.uncheck('#fwMux')
+    assert page.is_hidden('#picoSwitch') and 'GP4' in page.inner_text('#fwSDA')
     page.select_option('#fwBoard','esp32c61')
     assert page.is_hidden('#muxSettings') and not page.is_checked('#fwMux')
     local_file('esp32c61')
@@ -142,6 +169,15 @@ with sync_playwright() as p:
         page.click('[data-build="SHT-12345677"]')
         assert page.is_checked('#fwMux') and page.input_value('#muxAddr')=='115'
         assert page.input_value('#fwInterval')=='10'
+        page.click('#fwBack')
+        for i,channel in enumerate(channels):
+            channel.update(controller='picow',board='ABCDEF13-'+str(i),id='SHT-F234567'+str(i),serial='F234567'+str(i))
+        req=Request(url+'/sample',json.dumps(dict(mux=112,errors=0,channels=channels)).encode(),{'X-Key':'f'*48})
+        with urlopen(req) as response: assert json.load(response)=={'accepted':255}
+        page.click('#sensors')
+        page.click('[data-build="SHT-F2345677"]')
+        assert page.is_checked('#fwMux') and page.input_value('#fwBoard')=='picow'
+        assert page.input_value('#muxAddr')=='112' and page.is_visible('#picoSwitch')
     assert not errors,errors
     browser.close()
 

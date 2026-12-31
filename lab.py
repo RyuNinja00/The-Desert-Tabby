@@ -1,8 +1,10 @@
 """Operator actions, reproducible enclosure tests and portable exports."""
 from contextlib import closing
 from pathlib import Path
+from decimal import Decimal, ROUND_HALF_UP
+from math import fsum
 import csv, io, json, os, shutil, sqlite3, tempfile, zipfile
-import fieldcheck
+import fieldcheck, storage
 from storage import check,numeric,owner,enabled
 
 class Conflict(Exception):
@@ -30,9 +32,17 @@ def brief(db):
         experiments=open_runs,
         unread=dict(db.execute('select project,count(*) from alerts where ack is null group by project')),
         alerts=records(db,'select * from alerts where ack is null order by aid desc limit 30'),
-        profiles={r['sensor']:r for r in records(db,'''select * from profiles where pid in
-                  (select max(pid) from profiles group by sensor)''')},
+        profiles=current_profiles(db),
         running={p:r['rid'] for p,r in open_runs.items()})
+
+def current_profiles(db):
+    current={}
+    for row in records(db,"""select * from profiles where pid in
+            (select max(pid) from profiles group by sensor,serial) order by pid desc"""):
+        n=row['sensor']
+        if n not in current or row['serial']==serial(db,n):
+            current[n]=row
+    return current
 
 def known(db,n):
     check(isinstance(n,str) and any(db.execute('select 1 from '+t+' where '+c+'=? limit 1',(n,)).fetchone()
@@ -65,6 +75,88 @@ def busy(db,now,sensors=(),project=None,keep=None):
         if used(p,(run['inside'],run['room'])):
             raise Conflict(f"The experiment \u201c{run['name']}\u201d is using this. Finish it first.")
 
+WINDOWS=(900,3600,21600,43200,86400,604800,2592000)
+
+def comparison(db,p,end,seconds,refs,names):
+    """Compare raw probe means with equal weight per reference, then per shared time slot."""
+    check(type(seconds) is int and seconds in WINDOWS)
+    check(isinstance(names,list) and 1<=len(names)<=64 and all(isinstance(n,str) for n in names))
+    check(isinstance(refs,list) and refs and all(isinstance(n,str) for n in refs))
+    check(len(set(names))==len(names) and len(set(refs))==len(refs) and set(refs)<=set(names))
+    width=max(60,seconds//720)
+    bins={}
+    start=end-seconds
+    for n in names:
+        known(db,n)
+        bins[n]={int(row[0]//width):row[1:3] for row in storage.rows(db,n,p,start,end,width)}
+    # Never substitute a smaller reference group when one probe drops out.
+    shared=sorted(set.intersection(*(set(bins[n]) for n in refs)))
+    base={i:tuple(fsum(bins[n][i][axis] for n in refs)/len(refs) for axis in (0,1)) for i in shared}
+    rows={}
+    for n,b in bins.items():
+        pairs=[i for i in shared if i in b]
+        sn=serial(db,n)
+        prev=db.execute("""select pid,dt,dh from profiles where sensor=? and serial=?
+                           order by pid desc limit 1""",(n,sn)).fetchone() or (0,0,0)
+        def delta(axis):
+            if len(pairs)<5: return None
+            mean=fsum(base[i][axis]-b[i][axis] for i in pairs)/len(pairs)
+            # Remove floating-point noise at half a hundredth so opposite offsets stay symmetric.
+            return float(Decimal(str(round(mean,9))).quantize(Decimal('.01'),rounding=ROUND_HALF_UP))
+        rows[n]=dict(serial=sn,pid=prev[0],oldT=prev[1],oldH=prev[2],pairs=len(pairs),dt=delta(0),dh=delta(1))
+    return dict(project=p,seconds=seconds,end=end,width=width,refs=refs,rows=rows)
+
+def save_profile(db,p,n,sn,dt,dh,source,now):
+    numeric(dt,-10,10)
+    numeric(dh,-30,30)
+    pid=db.execute('insert into profiles(sensor,serial,ts,dt,dh,note) values(?,?,?,?,?,?)',
+                   (n,sn,now,dt,dh,source)).lastrowid
+    storage.check_limit(db,n,p,sn,now,(pid,dt,dh))
+    return pid
+
+def calibrate(db,p,d,now):
+    # Re-read the pinned raw window inside the writer transaction. Never take client offsets on trust.
+    view=d['preview']
+    check(isinstance(view,dict) and isinstance(view['rows'],dict))
+    names=list(view['rows'])
+    targets=d['targets']
+    check(isinstance(targets,list) and targets and all(isinstance(n,str) and n in names for n in targets))
+    check(len(set(targets))==len(targets))
+    axes=d['axes']
+    check(axes in ('t','h','th'))
+    checked=comparison(db,p,moment(view['end'],now),view['seconds'],view['refs'],names)
+    if view!=checked:
+        raise Conflict('The comparison changed. Refresh the comparison and review the offsets again.')
+    refs=checked['refs']
+    involved=set(refs+targets)
+    seen=set()
+    for n in involved:
+        row=checked['rows'][n]
+        sn=row['serial']
+        if owner(db,n,now)!=p or not enabled(db,n,p):
+            raise Conflict('A selected sensor was moved or archived. Refresh the comparison.')
+        if not sn or sn=='00000000' or sn in seen:
+            raise Conflict('Choose distinct probes with known serial numbers.')
+        seen.add(sn)
+        check(row['pairs']>=5,'Each selected sensor needs at least five intervals with every reference.')
+        if db.execute("""select 1 from samples where project=? and id=? and ts between ? and ?
+                         and serial is not ? limit 1""",(p,n,view['end']-view['seconds'],view['end'],sn)).fetchone():
+            raise Conflict('A probe changed during this window. Choose a shorter interval with the same serial.')
+    note=text(d.get('note',''))
+    source=note or f"Reference mean · {len(refs)} selected · {checked['seconds']//60} min"
+    applied={}
+    for n in targets:
+        row=checked['rows'][n]
+        dt=row['dt'] if 't' in axes else row['oldT']
+        dh=row['dh'] if 'h' in axes else row['oldH']
+        applied[n]=save_profile(db,p,n,row['serial'],dt,dh,source,now)
+    record=dict(preview=checked,axes=axes,applied=applied,note=source)
+    batch=db.execute('insert into calibrations(project,ts,details) values(?,?,?)',
+                     (p,now,json.dumps(record,separators=(',',':')))).lastrowid
+    message=f"Calibration #{batch} · {len(applied)} probes · {len(refs)} references · {source}"
+    db.execute('insert into events(ts,note,project) values(?,?,?)',(now,message[:140],p))
+    return dict(saved=True,batch=batch,applied=applied)
+
 def control(db,d,now):
     op=d['op']
     p=d.get('project',1)
@@ -75,6 +167,7 @@ def control(db,d,now):
         if owner(db,n,now)!=p or not enabled(db,n,p): raise Conflict(f'{n} was moved or archived. Reopen this page.')
     def event(note):
         db.execute('insert into events(ts,note,project) values(?,?,?)',(now,note,p))
+    if op=='calibrate': return calibrate(db,p,d,now)
     if op=='checkStart':
         if p in fieldcheck.active(db,now): raise Conflict('A sensor check is already running in this project.')
         cid=fieldcheck.start(db,p,d['sensors'],d['duration'],now)
@@ -125,8 +218,8 @@ def control(db,d,now):
         dh=numeric(d['dh'],-30,30)
         source=text(d['note'])
         check(source,'Describe the reference and conditions.')
-        db.execute('insert into profiles(sensor,serial,ts,dt,dh,note) values(?,?,?,?,?,?)',(n,sn,now,dt,dh,source))
-        event(f'{n} · comparison profile {sn} · {dt:+} °C · {dh:+} RH points')
+        save_profile(db,p,n,sn,dt,dh,source,now)
+        event(f'{n} · calibration {sn} · {dt:+} °C · {dh:+} RH points')
     elif op=='start':
         room=d.get('room') or ''
         if room:
@@ -166,9 +259,9 @@ def control(db,d,now):
 def analyze(db,p,rid,start,end,details,stamp):
     d=json.loads(details)
     stop=end or stamp
+    offsets=storage.profiles(db)
     def samples(node):
-        return db.execute("""select ts,t,h,ah,serial from samples where project=? and id=?
-                and ts between ? and ? order by ts,sid""",(p,node,start,stop))
+        return storage.readings(db,p,node,start,stop,offsets)
     # Match each inside sample at most once with the nearest room reading within 5 s.
     room=iter(samples(d['room']))
     left,right=None,next(room,None)
@@ -230,7 +323,20 @@ def backup(api,db):
 def bundle(api,db,p,start,end):
     with tempfile.TemporaryFile() as tmp:
         with zipfile.ZipFile(tmp,'w',compression=zipfile.ZIP_DEFLATED) as z:
-            z.writestr('window.json',json.dumps(dict(project=p,start=start,end=end,units='UTC epoch seconds, C, %RH, g/m3')))
+            offsets=storage.profiles(db)
+            history=records(db,"""select * from profiles where sensor in
+                (select distinct id from samples where project=? and ts between ? and ?) order by pid""",(p,start,end))
+            batches=[dict(batch=b,ts=t,**json.loads(detail)) for b,t,detail in
+                     db.execute('select batch,ts,details from calibrations where project=? order by batch',(p,))]
+            z.writestr('window.json',json.dumps(dict(project=p,start=start,end=end,units='UTC epoch seconds, C, %RH, g/m3',
+                samples='raw',profiles=history,calibrations=batches)))
+            with z.open('calibrated.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8',newline='') as stream:
+                out=csv.writer(stream)
+                out.writerow(['sid','id','ts','t','h','ah','serial','profile_id'])
+                for sid,n,ts,t,h,a,sn in db.execute("""select sid,id,ts,t,h,ah,serial from samples
+                        where project=? and ts between ? and ? order by ts,sid""",(p,start,end)):
+                    profile=offsets.get((n,sn))
+                    out.writerow([sid,n,ts,*storage.correct(profile,t,h,a),sn,profile[0] if profile else None])
             for table,field in [('samples','ts'),('events','ts'),('faults','ts'),('alerts','opened'),('runs','started')]:
                 cond='ts between ? and ?' if field=='ts' else field+'<=? and coalesce('+('closed' if table=='alerts' else 'ended')+',?)>=?'
                 args=(p,start,end) if field=='ts' else (p,end,end,start)

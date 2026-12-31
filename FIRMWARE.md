@@ -1,6 +1,6 @@
-# The Desert Tabby 2.9 firmware guide
+# The Desert Tabby 2.9.1 firmware guide
 
-Choose a direct SHT41 or SHT45 on any supported board, or [one TCA9548A on a WROOM-32](#tca9548a-on-esp32-devkit-v1). Direct probes have a firmware ID. The automatic multiplexer uses each probe’s serial number. For a dry box, try `Box-Inside` and `Room-Air` on the same project. Keep the controllers away from the sensing elements.
+Choose a direct SHT41 or SHT45 on any supported board, or one TCA9548A on a [Pico W](#pico-w-with-keyestudio-ks3017) or [WROOM-32](#tca9548a-on-esp32-devkit-v1). Direct probes have a firmware ID. The automatic multiplexer uses each probe’s serial number. For a dry box, try `Box-Inside` and `Room-Air` on the same project. Keep the controllers away from the sensing elements.
 
 ## Choose a controller
 
@@ -16,16 +16,33 @@ Pick the exact chip and board revision. Verify the pin labels, flash size, and C
 | esp32c5 | ESP32-C5, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
 | esp32c6 | ESP32-C6, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
 | esp32c61 | ESP32-C61, 4 MB | GPIO4 | GPIO5 | Wi-Fi |
-| picow | Raspberry Pi Pico W / WH | GP4, pin 6 | GP5, pin 7 | Wi-Fi |
+| picow | Raspberry Pi Pico W / WH, direct | GP4, pin 6 | GP5, pin 7 | Wi-Fi |
+| picow | Raspberry Pi Pico W / WH, automatic TCA9548A | GP20, pin 26 | GP21, pin 27 | Wi-Fi |
 | pico2w | Raspberry Pi Pico 2 W | GP4, pin 6 | GP5, pin 7 | Wi-Fi |
 | pico | Raspberry Pi Pico / H | GP4, pin 6 | GP5, pin 7 | USB bridge |
 | pico2 | Raspberry Pi Pico 2 | GP4, pin 6 | GP5, pin 7 | USB bridge |
 
 Power down before wiring. Connect a compatible breakout's supply to 3V3, ground to GND, then connect SDA and SCL from the table. Check for I²C pull-ups to 3.3 V. Use the pin labels on the breakout. Keep leads short. The selected models use the SHT4x commands at address `0x44`. The model in Sensors is the selection you made in Firmware. It is not auto-detected. Do not connect multiple 0x44 probes directly to the same bus.
 
+## Pico W with Keyestudio KS3017
+
+Use an original RP2040 **Pico W with headers** or **Pico WH**, the [KS3017 shield](https://docs.keyestudio.com/projects/KS3017/en/latest/docs/KS3017.html), one TCA9548A and one to eight 3.3 V SHT41 or SHT45 breakouts at `0x44`. Compare the printed labels to the [shield schematic](https://docs.keyestudio.com/projects/KS3017/en/latest/_images/1.png) and [Pico W pinout](https://datasheets.raspberrypi.com/picow/PicoW-A4-Pinout.pdf) before applying power. Stop if labels differ.
+
+[Open the full-size six-probe wiring diagram](Pico-W-wiring.svg)
+
+![Keyestudio I2C0 to TCA9548A with six SHT4x probes on a shared 3.3 V rail](Pico-W-wiring.svg)
+
+1. With USB unplugged, seat the Pico W in both rows of the shield. USB faces the barrel jack end. Power only through Pico USB for this setup. Leave the DC jack, 5 V outputs and any suspect power distribution board disconnected.
+2. Use the shield’s **I²C0** header. Connect **GP20 → SDA**, **GP21 → SCL**, **3V3 → VIN/VCC**, **GND → GND** on the switch input. A0, A1 and A2 low select `0x70`. Match your breakout's jumpers and keep RESET high. Check for 3.3 V pull-ups on the input and each populated branch.
+3. Open **Firmware** in 2.9.1 or the standalone 2.9.1 builder. Select **Raspberry Pi Pico W**, enable **Auto-detect probes on a TCA9548A multiplexer**, and start with `0x70` and 10 seconds. Enter [Wi-Fi, LAN URL and Sensor key](#build-a-file-in-your-browser). Select **Build & download**. Keep the resulting file private.
+4. With the probes still disconnected, hold **BOOTSEL**, plug in a USB data cable, then release the button. Copy the downloaded `.uf2` to **RPI-RP2**. The Pico restarts and reports over 2.4 GHz Wi-Fi. Check **Sensors** on the live logger for a scan with zero switch errors and eight empty ports. A 2.9.0 logger can receive these reports. Use the 2.9.1 builder for any rebuild.
+5. Unplug USB. For the first probe connect **SD0 → SDA** and **SC0 → SCL**. Use a shield **3V3 (red) → VCC** and **GND (black) → GND** pair, for example beside GP6. Leave the **S** pin unused. Verify polarity, reconnect USB and look for the first serial in **Sensors**. Unplug immediately if power drops or components heat up.
+6. Repeat one probe at a time, disconnecting USB before each change. Use SD1/SC1 through SD5/SC5 and the 3V3/GND pairs beside GP7 through GP11 for the other five probes. Leave channels 6 and 7 open. The GP numbers only locate power pairs. All data goes through the switch.
+7. In **Sensors**, save each probe’s name (spaces are fine), model and project with the operator key. Label its lead while you can identify it. You can move a probe to any free channel with power off. History follows the serial. The model and shelf position require your input.
+
 ## TCA9548A on ESP32 DevKit V1
 
-Use the **original ESP32-WROOM-32 with 4 MB flash**, one TCA9548A breakout and one to eight SHT41/SHT45 breakouts. Use the browser builder. The manual settings header, C-series, ESP8266 and Pico profiles remain single-probe. The builder supports one multiplexer per controller at a selectable address from 0x70 to 0x77. Do not cascade or parallel extra switches.
+Use the **original ESP32-WROOM-32 with 4 MB flash**, one TCA9548A breakout and one to eight SHT41/SHT45 breakouts. Use the browser builder. The manual settings header, C-series, ESP8266, non-wireless Pico and all Pico 2 profiles remain single-probe. The builder supports one multiplexer per controller at a selectable address from 0x70 to 0x77. Do not cascade or parallel extra switches.
 
 1. Upgrade the [logger](README.md#upgrade-an-existing-installation-first) to 2.9 or later. Include the matching dashboard and firmware/esp32.json. Hard-refresh the browser.
 2. Disconnect power. Wire **3V3 → VCC/VIN**, **GND → GND**, **GPIO21 → SDA**, **GPIO22 → SCL** on a compatible 3.3 V switch breakout. With A2/A1/A0 low the address is 0x70. Match the address selectors on your board. Keep RESET high during normal use per the breakout documentation.
@@ -33,6 +50,8 @@ Use the **original ESP32-WROOM-32 with 4 MB flash**, one TCA9548A breakout and o
 4. In **Firmware**, select **ESP32 DevKit V1 · WROOM-32** and check **Auto-detect probes on a TCA9548A multiplexer**. Choose the address from step 2 and a reading interval. Start with 10 seconds for six probes. Each sweep scans all eight channels, including unused ones.
 5. Complete the [Wi-Fi and sensor key steps](#build-a-file-in-your-browser) and [flash once](#flash-one-esp-board). Open **Sensors** and select each occupied port to save its display name, model and project with the operator key. The original CH 0–7 configuration is no longer needed.
 6. Verify each serial under **Technical details** and label the physical leads. Move probes between channels or add more after powering down. No rebuild is needed for port changes. A new serial gets its own history and settings. The first readings go to project 1 until assigned. A renamed probe retains its stable ID and history.
+
+## Six probes on either controller
 
 **Example for six probes.** Any port order works. Leave spare channels disconnected.
 
@@ -45,7 +64,7 @@ Use the **original ESP32-WROOM-32 with 4 MB flash**, one TCA9548A breakout and o
 | Rear Upper | SHT41 | Near the upper blanking plate |
 | Rear Lower | SHT41 | Near the lower blanking plate |
 
-The ESP32 reads each SHT4x serial using command `0x89`. The [Sensirion command table and serial definition](https://sensirion.com/media/documents/33FD6951/662A593A/HT_DS_Datasheet_SHT4x.pdf#page=12) provide no model lookup for SHT41 versus SHT45. Choose the model manually or leave it as SHT4x. The dashboard cannot infer shelf position.
+The controller reads each SHT4x serial using command `0x89`. The [Sensirion command table and serial definition](https://sensirion.com/media/documents/33FD6951/662A593A/HT_DS_Datasheet_SHT4x.pdf#page=12) provide no model lookup for SHT41 versus SHT45. Choose the model manually or leave it as SHT4x. The dashboard cannot infer shelf position.
 
 **Bench check before sealing.** Put all probes side by side in room air for at least 30 minutes. Verify names, models, channel numbers and distinct serials under Technical details. Record differences. Run Sensor check at the selected interval. With power disconnected, unplug one probe and restart. That probe should show as missing while the others continue. Power down to reconnect and confirm recovery. For an experiment, pair Fridge Center with Room Air. Compare against the shelf and rear probes before drawing conclusions about a seal.
 
@@ -54,17 +73,17 @@ If every port faults, check power, address, RESET and the upstream wiring. A stu
 ## Build a file in your browser
 
 1. Start the [logger](README.md) first. For a direct probe in a new project, reserve the name in **＋ Project** or **Sensors → Add sensor** before the first report. Unreserved boards start in project 1. Reuse an existing name only to continue that same probe's history.
-2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.9.0-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
+2. Open **Firmware** on the live dashboard. Alternatively, open `The-Desert-Tabby-2.9.1-Firmware.html` locally in a current desktop browser. The offline builder produces real firmware. Its dashboard and discovery are simulated. If you open the source `index.html` directly, choose the indicated JSON file from the adjacent firmware directory when prompted.
 3. Pick your exact controller and interval. For a multiplexer, select automatic discovery and skip the direct node settings. For a direct probe, select the sensor model and node name. The default is 2 seconds. The Sensors view can prefill the name via Build firmware. A direct ID starts with a letter or digit and uses up to 32 ASCII letters, digits, underscores or hyphens. The pattern SHT- followed by eight uppercase hexadecimal digits is reserved for automatic probes.
 4. For Wi-Fi boards, enter your 2.4 GHz SSID and password. Use a password-protected personal network with an 8–63 character password up to 63 UTF-8 bytes. In **Server URL**, enter the logger's LAN address, for example `http://192.168.1.50:8787`. If the dashboard filled in a Tailscale address, replace it with the LAN address. Avoid localhost and `.local` names. The firmware appends `/sample`.
-5. [Get the sensor key from Unraid](README.md#get-the-sensor-key-on-unraid) and paste the value into **Sensor key**. Omit the `SENSOR_KEY=` prefix. All channels on a multiplexed ESP32 share this one key. For a USB Pico, enter the key at the bridge prompt instead. Keep `ADMIN_KEY` for the dashboard.
+5. [Get the sensor key from Unraid](README.md#get-the-sensor-key-on-unraid) and paste the value into **Sensor key**. Omit the `SENSOR_KEY=` prefix. All channels on a multiplexed Pico W or ESP32 share this one key. For a USB Pico, enter the key at the bridge prompt instead. Keep `ADMIN_KEY` for the dashboard.
 6. Press **Build & download**. The browser combines compiled code for that target with a checked settings block and downloads a single file to this device. Use **Download again** if needed. Transfer it privately to the computer connected to the board. Leaving Firmware or pressing **Clear form** resets the fields and download link.
 
 **Treat a configured Wi-Fi file and programmed board like a password.** Credentials are stored in readable form. Do not put configured images in GitHub, chat, a shared downloads folder or a public flashing service. Delete your downloaded copies after flashing. Build again to change settings. The builder sends no configuration to a compiler. A live installation retrieves the selected neutral template from the logger. Use a trusted copy of the offline page if your LAN is untrusted. The running logger uses HTTP and a shared key, so keep it on a trusted private network.
 
 ## Timing and offline behavior
 
-Install the 2.9.0 collector first. Rebuild and reflash a 2.8 multiplexer board to switch to automatic detection. Direct profiles still use the original format. High-repeatability SHT4x reads and CRC checks are used at every interval. The model is an operator label. The firmware checks the serial each cycle to identify probe swaps. A one-second setting increases network and storage use and should be compared with the ten-second baseline for thermal bias.
+Use collector 2.9.0 or later for automatic discovery. Rebuild and reflash a 2.8 multiplexer board to switch to automatic detection. Direct profiles still use the original format. High-repeatability SHT4x reads and CRC checks are used at every interval. The model is an operator label. The firmware checks the serial each cycle to identify probe swaps. A one-second setting increases network and storage use and should be compared with the ten-second baseline for thermal bias.
 
 Wi-Fi firmware stores up to 120 unsuccessful reports in RAM. At two seconds that covers about four minutes of uninterrupted sampling. Each successful request carries a current frame and up to six queued frames. Power loss clears the queue. A full queue drops the oldest entry and increments the drop counter. Blocking connection attempts can extend the interval. Queue recovery cannot reconstruct measurements that never occurred.
 
@@ -121,7 +140,7 @@ The packaged templates are ready to use. Compilation is only needed after firmwa
 Run in the repository root with the toolchains on PATH. The first command builds a single target. Omit the target option to regenerate all 12. The offline page generator needs all templates.
 
 ```sh
-python3 build_images.py --target esp32
+python3 build_images.py --target picow
 python3 build_images.py
 python3 make_offline.py
 python3 updates.py manifest
@@ -134,11 +153,11 @@ The sensor test needs a C++17 compiler named g++. The download test needs Playwr
 
 The ESP8266 settings sector starts at `0xFF000`. ESP32 uses a dedicated 4 KiB data partition named `tabby` at `0x190000`. Pico config pages begin at `0x101E0000` in the XIP address space. Reserve these regions in future filesystem and update layouts. For direct probes, the browser verifies the template ID, length and CRC32, then writes a 512-byte profile with magic `TABBY22`, fixed-width fields, pin assignments, interval in seconds at byte 426 (zero defaults to two) and a little-endian CRC32 over bytes 0–507. The firmware rejects a damaged profile. CRCs detect corruption and do not authenticate the publisher.
 
-The WROOM-32 automatic profile uses the same 512-byte size and CRC as a direct profile with magic `TABBYA1`, an `Auto` placeholder and the switch address in byte 427. The ESP32 JSON template must advertise `mux: 2`. Channel labels and model selections live on the logger.
+The WROOM-32 and Pico W automatic profiles use the same 512-byte size and CRC as a direct profile with magic `TABBYA1`, an `Auto` placeholder and the switch address in byte 427. Both `esp32.json` and `picow.json` must advertise `mux: 2`. Channel labels and model selections live on the logger.
 
 ## Verification scope
 
-The 2.9 release rebuilds the ESP32-WROOM-32 template. The other eleven templates use the existing builds. Chromium tests inspected both sensor selections on every target, profile fields, checksums and UF2 numbering. Host simulation exercised the Arduino sketch, including broken I²C frames. The Windows byte-pipe test exercised the USB bridge across an HTTP outage and process restart using synthetic serial frames and a local HTTP server. These tests cannot confirm real wiring, crystal selection, flash mode, RF performance, USB behavior or sensor accuracy. Bench-test each physical variant before relying on its data.
+2.9.1 rebuilds only the Pico W template. 2.9.0 introduced automatic discovery on ESP32-WROOM-32. Chromium tests inspected both sensor selections on every target, profile fields, checksums and UF2 numbering. Host simulation exercised the Arduino sketch, including broken I²C frames. The Windows byte-pipe test exercised the USB bridge across an HTTP outage and process restart using synthetic serial frames and a local HTTP server. These tests cannot confirm real wiring, crystal selection, flash mode, RF performance, USB behavior or sensor accuracy. Bench-test each physical variant before relying on its data.
 
 ## Hardware references
 

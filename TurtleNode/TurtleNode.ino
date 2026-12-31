@@ -54,8 +54,16 @@ uint32_t profileCRC(const void *data,size_t length){
 }
 #endif
 
-#if defined(TABBY_BUILDER) && defined(CONFIG_IDF_TARGET_ESP32)
+#if defined(TABBY_BUILDER) && (defined(CONFIG_IDF_TARGET_ESP32) || defined(ARDUINO_RASPBERRY_PI_PICO_W))
 #define TABBY_MUX
+#if defined(ARDUINO_RASPBERRY_PI_PICO_W)
+// Keyestudio KS3017 I2C0. Single-probe Pico W profiles still use GP4 and GP5.
+constexpr uint8_t muxSDA=20, muxSCL=21;
+constexpr char muxVersion[]="2.9.1";
+#else
+constexpr uint8_t muxSDA=21, muxSCL=22;
+constexpr char muxVersion[]="2.9";
+#endif
 uint8_t muxAddress=0;
 Outbox queues[8]={};
 char channelIds[8][11];
@@ -84,7 +92,7 @@ bool loadProfile(){
      cfg.name[32]||cfg.ssid[32]||cfg.password[63]||cfg.url[179]||cfg.key[96]||cfg.model[7])return false;
 #ifdef TABBY_MUX
   if(!memcmp(cfg.magic,"TABBYA1",8)){
-    if(cfg.reserved[1]<0x70||cfg.reserved[1]>0x77||cfg.sda!=21||cfg.scl!=22||cfg.address!=0x44)return false;
+    if(cfg.reserved[1]<0x70||cfg.reserved[1]>0x77||cfg.sda!=muxSDA||cfg.scl!=muxSCL||cfg.address!=0x44)return false;
     muxAddress=cfg.reserved[1];
     return true;
   }
@@ -157,7 +165,7 @@ void sampleMux(uint32_t start,unsigned seconds,int signal){
     // Zero serial is an empty/unreadable port. It still transports any backlog.
     char id[13];
     snprintf(id,sizeof id,"SHT-%08X",(unsigned)sn);
-    encodeFor(&queues[i],"2.9",id,channelIds[i],"SHT4x",
+    encodeFor(&queues[i],muxVersion,id,channelIds[i],"SHT4x",
               signal,sn,valid,a,b,start,seconds);
     if(!first)sweep[pos++]=',';
     first=false;

@@ -7,7 +7,7 @@ import socket, threading, shutil, collections
 import storage, lab, fieldcheck, notify, updates
 import json, os, re, secrets, signal, sqlite3, sys, time
 
-VERSION = '2.9.0'
+VERSION = '2.9.1'
 ROOT = Path(__file__).resolve().parent
 KEY = os.environ.get('SENSOR_KEY','').encode()
 if len(KEY) < 16:

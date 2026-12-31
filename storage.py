@@ -163,10 +163,13 @@ def receive_scan(db,data,ip,stamp):
     check(isinstance(items,list) and len(items)==8 and all(isinstance(x,dict) for x in items))
     first=items[0]
     chip=first['board'][:8]
+    controller=first.get('controller','esp32')
+    check(controller in ('esp32','picow'))
     check(re.fullmatch('[A-F0-9]{8}',chip) and re.fullmatch('[A-F0-9]{16}',first['boot']))
     check(type(first['seq']) is int and 1<=first['seq']<=4294967295)
     ports=[]
     for port,d in enumerate(items):
+        check(d.get('controller','esp32')==controller)
         check(d['board']==f'{chip}-{port}' and d['boot']==first['boot'] and d['seq']==first['seq'])
         check(d['sensor']=='SHT4x' and d['id']=='SHT-'+d['serial'])
         check(isinstance(d['history'],list) and len(d['history'])<=6)
@@ -208,7 +211,7 @@ def receive_scan(db,data,ip,stamp):
     if newer:
         # A moved probe's previous port becomes empty, even if it is later unplugged.
         last=[sn if not ports[i] and sn not in ports else ports[i] for i,sn in enumerate(last)]
-        state=dict(chip=chip,address=address,ts=stamp,ip=ip,ports=ports,last=last,replaced=replaced,
+        state=dict(chip=chip,controller=controller,address=address,ts=stamp,ip=ip,ports=ports,last=last,replaced=replaced,
                    errors=errors,boot=first['boot'],seq=first['seq'],interval=first['interval'])
         db.execute('insert or replace into muxes values(?,?)',(chip,json.dumps(state)))
     return {'accepted':255}

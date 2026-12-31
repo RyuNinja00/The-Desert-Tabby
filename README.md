@@ -1,8 +1,12 @@
-# The Desert Tabby 2.9.0 | Multi-project humidity monitor
+# The Desert Tabby 2.9.1 | Multi-project humidity monitor
 
 Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
 
 **[Install on Unraid from the command line](#1-start-the-logger-on-unraid)** · [Upgrade an existing logger](#upgrade-an-existing-installation-first) · [Download the current source ZIP](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)
+
+**New in 2.9.1** · Connect up to eight SHT41 or SHT45 probes to a **Raspberry Pi Pico W** using a TCA9548A. Follow the [Keyestudio KS3017 wiring diagram](Pico-W-wiring.svg) and [Pico W setup](FIRMWARE.md#pico-w-with-keyestudio-ks3017). This uses the shield’s I²C0 header, GP20 and GP21. Direct Pico W builds still use GP4 and GP5.
+
+**Already on 2.9.0?** Use [Settings → Software updates](#update-from-settings) to get the new builder after 2.9.1 reaches main. You can also build the Pico W firmware in the 2.9.1 standalone page and keep logging to 2.9.0. Use that page for rebuilds too, as the older dashboard assumes a multiplexed ESP32.
 
 **New in 2.9** · Flash one WROOM-32 to [automatically scan eight TCA9548A channels](FIRMWARE.md#tca9548a-on-esp32-devkit-v1). Open **Sensors** to give each probe a name like `Upper Fridge`, choose SHT41 or SHT45 and assign its project. Move a probe to a different port and its history, alerts and calibration follow its serial number. [Software updates](#update-from-settings) are now available in Settings.
 
@@ -14,7 +18,7 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 
 **Included from 2.6** · Live updates, configurable intervals, outage recovery, shared alerts, backup and restore, calibration profiles, and named enclosure experiments. The monitoring service runs on a private LAN. The single-file firmware builder works offline.
 
-**Firmware** builds a downloadable file for a direct SHT41 or SHT45 on every supported board, plus the WROOM-32 multiplexer option. Choose an ESP8266 D1 mini, ESP32 DevKit V1, ESP32-C2/C3/C5/C6/C61, Raspberry Pi Pico or Pico 2. The W variants report over Wi-Fi. Standard Picos require the included USB bridge. All 12 controller profiles compiled and passed browser download checks with both models. Physical board validation is pending.
+**Firmware** builds a downloadable file for a direct SHT41 or SHT45 on every supported board, plus automatic multiplexing on WROOM-32 and Pico W. Choose an ESP8266 D1 mini, ESP32 DevKit V1, ESP32-C2/C3/C5/C6/C61, Raspberry Pi Pico or Pico 2. The W variants report over Wi-Fi. Standard Picos require the included USB bridge. All 12 controller profiles compiled and passed browser download checks with both models. Physical board validation is pending.
 
 | Start here | What to do |
 | --- | --- |
@@ -24,7 +28,7 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 
 ## Preview before installing
 
-Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` from a separate source checkout to create `The-Desert-Tabby-2.9.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` from a separate source checkout to create `The-Desert-Tabby-2.9.1-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
 
 ## 1. Start the logger on Unraid
 
@@ -64,7 +68,7 @@ Paste the whole block, including the parentheses. It checks for an existing inst
 )
 ```
 
-Expect **Tabby 2.9.0 ready on port 8787**. The container is named `the-desert-tabby` and restarts unless stopped. The logger stores readings in `/mnt/user/appdata/TheDesertTabby/data/readings.db`. [Continue to the checks](#check-the-logger).
+Expect **Tabby 2.9.1 ready on port 8787**. The container is named `the-desert-tabby` and restarts unless stopped. The logger stores readings in `/mnt/user/appdata/TheDesertTabby/data/readings.db`. [Continue to the checks](#check-the-logger).
 
 ### Upgrade an existing installation first
 
@@ -117,10 +121,11 @@ Allow space for a full backup and SQLite migration. Test a copy first for a larg
   files=(server.py fieldcheck.py storage.py lab.py notify.py updates.py backup.py index.html install.sh release.json README.md FIRMWARE.md HANDOFF.md)
   templates=(firmware/*.json)
   if (( ${#templates[@]} < 12 )); then echo "Incomplete firmware folder"; exit 1; fi
-  for file in "${files[@]}" "${templates[@]}" firmware/esp32.json; do
+  for file in "${files[@]}" "${templates[@]}" firmware/esp32.json firmware/picow.json; do
     test -s "$file" || { echo "Missing $file"; exit 1; }
   done
   grep -q '"mux":2' firmware/esp32.json || { echo "Expected a 2.9 automatic ESP32 template"; exit 1; }
+  grep -q '"mux":2' firmware/picow.json || { echo "Expected a 2.9.1 automatic Pico W template"; exit 1; }
   bash -n install.sh
   docker image inspect python:3.12-alpine >/dev/null 2>&1 || docker pull python:3.12-alpine
 
@@ -148,7 +153,7 @@ The button updates the logger, web interface and bundled firmware templates. It 
 
 ### Check the logger
 
-Use the actual install folder below. These checks compare the running dashboard and ESP32 template with the downloaded files, even when two builds share a version number.
+Use the actual install folder below. These checks compare the running dashboard, ESP32 and Pico W templates with the downloaded files, even when two builds share a version number.
 
 ```bash
 (
@@ -161,11 +166,12 @@ Use the actual install folder below. These checks compare the running dashboard 
   if [[ $release =~ ^[0-9a-f]{40}$ ]]; then cd "releases/$release"; fi
   curl -fsS http://127.0.0.1:8787/ | cmp - index.html
   curl -fsS http://127.0.0.1:8787/firmware/esp32.json | cmp - firmware/esp32.json
-  echo "Dashboard and ESP32 template match."
+  curl -fsS http://127.0.0.1:8787/firmware/picow.json | cmp - firmware/picow.json
+  echo "Dashboard and both automatic templates match."
 )
 ```
 
-Look for `"version":"2.9.0"`, `"separateKeys":true` and positive `free` bytes. A subsequent update shows its newer version and commit in `release`. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
+Look for `"version":"2.9.1"`, `"separateKeys":true` and positive `free` bytes. A subsequent update shows its newer version and commit in `release`. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
 
 Open `http://YOUR-UNRAID-IP:8787/` on your LAN. “Waiting for the first reading” is normal on a fresh install.
 
@@ -179,7 +185,7 @@ The installer saves the logger's `SENSOR_KEY` in `sensor.env`. In a **private Un
 sed -n 's/^SENSOR_KEY=//p' /mnt/user/appdata/TheDesertTabby/sensor.env
 ```
 
-Copy the output into **Firmware → Sensor key**. The command already strips `SENSOR_KEY=`. Enter the key once per Wi-Fi board, even when one ESP32 handles all six probes. For a USB Pico, enter it at the bridge prompt. If the command prints nothing, check the path and the original `sensor.env` before building.
+Copy the output into **Firmware → Sensor key**. The command already strips `SENSOR_KEY=`. Enter the key once per Wi-Fi board, even when one Pico W or ESP32 handles all six probes. For a USB Pico, enter it at the bridge prompt. If the command prints nothing, check the path and the original `sensor.env` before building.
 
 The dashboard uses a separate **operator key** for edits, device searches and backups. To retrieve it privately, run the same command with `ADMIN_KEY` in place of `SENSOR_KEY`. Keep both keys out of screenshots and never put the operator key in firmware.
 
@@ -194,7 +200,7 @@ The dashboard uses a separate **operator key** for edits, device searches and ba
 
 ## 2. Connect the probes
 
-For multiple probes on a WROOM-32, follow the [multiplexer wiring and setup](FIRMWARE.md#tca9548a-on-esp32-devkit-v1). The D1 mini example below uses one directly connected sensor.
+For multiple probes, follow the wiring and setup for [Pico W](FIRMWARE.md#pico-w-with-keyestudio-ks3017) or [WROOM-32](FIRMWARE.md#tca9548a-on-esp32-devkit-v1). The D1 mini example below uses one directly connected sensor.
 
 For all board pinouts see [the controller table](FIRMWARE.md#choose-a-controller). Disconnect power. Follow labels on your particular 3.3 V compatible I²C breakout, regardless of pin order.
 
@@ -209,10 +215,10 @@ Use short wires and a breakout with I²C pull-ups to 3.3 V. Never apply 5 V to t
 
 ## 3. Build and flash each controller
 
-1. Open **Firmware** and select your exact controller. For a [multiplexer](FIRMWARE.md#tca9548a-on-esp32-devkit-v1), choose **ESP32 DevKit V1 · WROOM-32 → Auto-detect probes on a TCA9548A multiplexer**. Check the switch address (usually 0x70) and choose the reading interval. No channel list is needed.
+1. Open **Firmware** and select your exact controller. On a **Raspberry Pi Pico W** or **ESP32 DevKit V1 · WROOM-32**, enable **Auto-detect probes on a TCA9548A multiplexer** if fitted. Check the switch address (usually 0x70) and choose the reading interval. No channel list is needed.
 2. For a direct sensor, select its model and enter a unique hardware ID without spaces, such as `Upper-Fridge`. Use **Sensors → Build firmware** to prefill an existing ID. You can change the display name later.
 3. For Wi-Fi, enter your 2.4 GHz credentials, the logger's LAN address in **Server URL** (for example, `http://192.168.1.50:8787`) and the [sensor key from Unraid](#get-the-sensor-key-on-unraid). Replace a prefilled Tailscale address with your LAN address. The builder adds `/sample`. Standard Picos use the USB bridge.
-4. Press **Build & download**. Follow the [flashing instructions](FIRMWARE.md#flash-one-esp-board). Flash the ESP32 once for all eight ports.
+4. Press **Build & download**. Flash the [Pico](FIRMWARE.md#flash-a-raspberry-pi-pico) or [ESP](FIRMWARE.md#flash-one-esp-board) once for all eight ports.
 5. Open **Sensors**. Each switch shows CH 0–7. Choose a connected probe, enter a display name such as **Upper Fridge**, select its model from the physical label and choose a project. Save with the operator key. New probes start as SHT4x in the first project. Earlier readings stay in the project that received them.
 
 Keep Wi-Fi downloads private. They contain the password and sensor key. Delete them after flashing.

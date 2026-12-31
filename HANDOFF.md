@@ -1,8 +1,8 @@
-# The Desert Tabby 2.9.0 · engineering and operations handoff
+# The Desert Tabby 2.9.1 · engineering and operations handoff
 
 ## Start here
 
-The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each direct probe uses 0x44. A WROOM-32 can also select up to eight independent 0x44 probes through one TCA9548A. A local server collects samples even when every browser is closed.
+The system tracks humidity and temperature in multiple enclosures. The original application is monitoring a BoxTurtle filament enclosure against room air, with separate tabs for other projects such as a wine fridge. Each direct probe uses 0x44. A WROOM-32 or Pico W can also select up to eight independent 0x44 probes through one TCA9548A. A local server collects samples even when every browser is closed.
 
 Use the top-level files on main for the complete service. Upgrade the collector before changing the bridge or flashing boards. This implementation has been compiled and exercised against synthetic readings in local browsers. Physical boards, deployed Unraid and a long hardware soak remain open verification tasks.
 
@@ -25,10 +25,18 @@ Use the top-level files on main for the complete service. Upgrade the collector 
 | 2.7 | Status line, card trends, editable notes, phone notifications, themes, °F display, address routing and the fixes below. |
 | 2.8 | WROOM-32 TCA9548A profile, independent channel histories and mixed-model wine fridge preset. |
 | 2.9 | Automatic eight-port scans, serial-based identity, editable display names and application updates. |
+| 2.9.1 | Pico W TCA9548A discovery, shield wiring and controller-aware firmware rebuilds. |
+
+## 2.9.1 Pico W
+
+- See [Pico W setup](FIRMWARE.md#pico-w-with-keyestudio-ks3017). Build `picow` for RP2040 with Arduino-Pico 5.5.0. GP20/GP21 go to I²C0 for automatic scans. Direct mode retains GP4/GP5. The Pico 2 W is a separate target.
+- The Pico W includes `controller: "picow"` on each channel. The logger stores it in the scan details and assumes `esp32` when absent. The 2.9.0 collector accepts both payloads but its Build firmware shortcut assumes an ESP32.
+- After sketch changes run `python3 build_images.py --target picow`. For distribution, use a clean toolchain path or map its prefix with `-ffile-prefix-map` on C and C++ compilation. Rebuild the cached core too. Check the UF2 payload for local paths in diagnostic strings before publishing. After changing `Pico-W-wiring.svg` or templates run `python3 make_offline.py` to embed the diagram, then `python3 updates.py manifest`. The live builder serves the diagram inside `index.html`.
+- Run the served and standalone browser checks with `TEST_EXPORT` set to a temporary directory. Pass the resulting `mux.profile` and `picow.profile` paths to `test_mux.py` via `TEST_MUX_PROFILE` and `TEST_PICOW_PROFILE`. The sketch tests simulate the bus. Check power, Wi-Fi, discovery and actual probe reads on a physical shield before unattended use.
 
 ## 2.9.0 discovery and updates
 
-- The [firmware guide](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) covers the 512-byte `TABBYA1` profile for the original ESP32. Only `firmware/esp32.json` needs rebuilding. Direct profiles still use the 2.6 template format.
+- The [firmware guide](FIRMWARE.md#tca9548a-on-esp32-devkit-v1) covers the 512-byte `TABBYA1` profile for the original ESP32. The 2.9.0 release rebuilt only `firmware/esp32.json`. Direct profiles still use the 2.6 template format.
 - `POST /sample` carries a switch address in `mux`, a switch fault bitmask in `errors` and exactly eight ordered `channels` sharing chip, boot and sequence. An all-zero serial with `ok=false` marks an unidentified port. Skip it while still draining prior frames. The acknowledgement mask is 255 after a complete commit. Old fixed-channel posts stay separate.
 - A physical port owns its RAM queue. Each queued frame carries the serial at capture. Store a stable stream ID `SHT-XXXXXXXX` and board key `chip-serial` with the original boot and sequence. Replayed samples, calibration, alerts, project ownership and reports use this ID. Never look up a past frame using the current port occupant. An unplugged probe stays in history. API snapshots include the latest port map, missing flags and display names.
 - Schema 29 adds `muxes` (last scan by chip) and `identities` (label and optional model by stable ID). The operator action `identify` edits these settings and may move the probe to a project in the same transaction. It does not rewrite history. Names from fixed-channel 2.8 boards do not automatically migrate to a serial ID.
@@ -178,7 +186,7 @@ python3 test_sensor.py
 python3 test_mux.py
 python3 test_firmware.py
 python3 make_offline.py
-TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.9.0-Firmware.html" python3 test_firmware.py
+TEST_BUILDER_URL="file://$PWD/The-Desert-Tabby-2.9.1-Firmware.html" python3 test_firmware.py
 BROWSER_TEST=1 python3 test.py
 ```
 

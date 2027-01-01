@@ -2,7 +2,7 @@
 from contextlib import closing
 from pathlib import Path
 import csv, io, json, os, shutil, sqlite3, tempfile, zipfile
-import fieldcheck
+import fieldcheck, storage
 from storage import check,numeric,owner,enabled
 
 class Conflict(Exception):
@@ -30,8 +30,6 @@ def brief(db):
         experiments=open_runs,
         unread=dict(db.execute('select project,count(*) from alerts where ack is null group by project')),
         alerts=records(db,'select * from alerts where ack is null order by aid desc limit 30'),
-        profiles={r['sensor']:r for r in records(db,'''select * from profiles where pid in
-                  (select max(pid) from profiles group by sensor)''')},
         running={p:r['rid'] for p,r in open_runs.items()})
 
 def known(db,n):
@@ -121,12 +119,16 @@ def control(db,d,now):
         sn=serial(db,n)
         if not sn or sn=='00000000' or sn!=d['serial']:
             raise Conflict('The probe on this board changed. Reopen this page and check its serial.')
+        current=storage.profiles(db,n).get((n,sn))
+        if 'previous' in d and d['previous']!=(current['pid'] if current else 0):
+            raise Conflict('Another operator changed this calibration. Reopen it to see the latest values.')
         dt=numeric(d['dt'],-10,10)
         dh=numeric(d['dh'],-30,30)
         source=text(d['note'])
         check(source,'Describe the reference and conditions.')
         db.execute('insert into profiles(sensor,serial,ts,dt,dh,note) values(?,?,?,?,?,?)',(n,sn,now,dt,dh,source))
-        event(f'{n} · comparison profile {sn} · {dt:+} °C · {dh:+} RH points')
+        storage.recheck_limit(db,p,n,now)
+        event(f'{n} · calibration {sn} · {dt:+} °C · {dh:+} RH points')
     elif op=='start':
         room=d.get('room') or ''
         if room:
@@ -163,12 +165,14 @@ def control(db,d,now):
     else: raise ValueError('Unknown operation')
     return dict(saved=True)
 
-def analyze(db,p,rid,start,end,details,stamp):
+def analyze(db,p,rid,start,end,details,stamp,cal=None):
     d=json.loads(details)
     stop=end or stamp
+    if cal is None: cal=storage.active_profiles(storage.profiles(db))
     def samples(node):
-        return db.execute("""select ts,t,h,ah,serial from samples where project=? and id=?
-                and ts between ? and ? order by ts,sid""",(p,node,start,stop))
+        for ts,t,h,a,sn in db.execute("""select ts,t,h,ah,serial from samples where project=? and id=?
+                and ts between ? and ? order by ts,sid""",(p,node,start,stop)):
+            yield ts,*storage.adjusted(t,h,a,cal.get((node,sn))),sn
     # Match each inside sample at most once with the nearest room reading within 5 s.
     room=iter(samples(d['room']))
     left,right=None,next(room,None)
@@ -206,8 +210,9 @@ def analyze(db,p,rid,start,end,details,stamp):
                 rate=round((last[3]-first[3])/hours,4) if hours>=1/6 else None,
                 deltaH=round(delta_h/pairs,3) if pairs else None,deltaA=round(delta_a/pairs,3) if pairs else None)
 
-def report(db,p,stamp,alerts_only=False):
-    runs=[] if alerts_only else [analyze(db,p,*row,stamp) for row in db.execute(
+def report(db,p,stamp,alerts_only=False,raw=False):
+    cal={} if raw or alerts_only else storage.active_profiles(storage.profiles(db))
+    runs=[] if alerts_only else [analyze(db,p,*row,stamp,cal) for row in db.execute(
         'select rid,started,ended,details from runs where project=? order by rid desc limit 12',(p,))]
     return dict(runs=runs,alerts=records(db,'select * from alerts where project=? order by ack is null desc,aid desc limit 100',(p,)),
                 profiles=records(db,'select * from profiles order by pid desc limit 100'))
@@ -228,6 +233,7 @@ def backup(api,db):
             sendfile(api,stream,'application/octet-stream')
 
 def bundle(api,db,p,start,end):
+    cal=storage.active_profiles(storage.profiles(db))
     with tempfile.TemporaryFile() as tmp:
         with zipfile.ZipFile(tmp,'w',compression=zipfile.ZIP_DEFLATED) as z:
             z.writestr('window.json',json.dumps(dict(project=p,start=start,end=end,units='UTC epoch seconds, C, %RH, g/m3')))
@@ -237,7 +243,12 @@ def bundle(api,db,p,start,end):
                 cur=db.execute(f'select * from {table} where project=? and {cond} order by '+field,args)
                 with z.open(table+'.csv','w',force_zip64=True) as raw,io.TextIOWrapper(raw,encoding='utf-8',newline='') as stream:
                     out=csv.writer(stream)
-                    out.writerow([x[0] for x in cur.description])
+                    columns=[x[0] for x in cur.description]
+                    out.writerow(columns+list(storage.CAL_COLUMNS) if table=='samples' else columns)
                     for row in cur:
+                        if table=='samples':
+                            sample=dict(zip(columns,row))
+                            pr=cal.get((sample['id'],sample['serial']))
+                            row+=storage.export_values(sample['t'],sample['h'],sample['ah'],pr)
                         out.writerow(["'"+v if isinstance(v,str) and v.lstrip().startswith(('=','+','-','@')) else v for v in row])
         sendfile(api,tmp,'application/zip')

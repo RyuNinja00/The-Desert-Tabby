@@ -1,5 +1,6 @@
 """Schema upgrade, exact log, and disposable time summaries. All times UTC epoch seconds."""
-import json, math, re
+import json, math, re, threading
+from collections import OrderedDict
 
 def migrate(db):
     if db.execute('pragma user_version').fetchone()[0]>29:
@@ -32,6 +33,7 @@ def migrate(db):
     create index if not exists outstanding on alerts(sensor,kind,closed);
     create table if not exists archived(kind text,name text,primary key(kind,name));
     create table if not exists profiles(pid integer primary key,sensor text,serial text,ts real,dt real,dh real,note text);
+    create index if not exists probe_profiles on profiles(sensor,serial,pid);
     create table if not exists runs(rid integer primary key,project integer,started real,ended real,details text);
     create unique index if not exists one_run on runs(project) where ended is null;
     create table if not exists bins(project integer,id text,width integer,b integer,
@@ -39,6 +41,9 @@ def migrate(db):
        primary key(project,id,width,b)) without rowid;
     """.split(';'):
         if sql.strip(): db.execute(sql)
+    # Additive, so a 2.9 launcher can still fall back to its previous release.
+    if 'peak_profile' not in [r[1] for r in db.execute('pragma table_info(alerts)')]:
+        db.execute('alter table alerts add column peak_profile integer')
     for width in (30,600):
         db.execute(f"""create trigger if not exists roll{width} after insert on samples begin
             insert into bins values(new.project,new.id,{width},cast(new.ts/{width} as integer)*{width},
@@ -94,16 +99,79 @@ def numeric(x,lo,hi):
 def absolute(t,h):
     return round(216.7*6.112*math.exp(17.62*t/(243.12+t))*h/100/(273.15+t),3)
 
-def episode(db,p,n,kind,stamp,active,peak=None):
+def profiles(db,name=None):
+    """Select the last saved offset for each (sensor, serial), including resets."""
+    where='where sensor=?' if name is not None else ''
+    result={}
+    for pid,n,sn,ts,dt,dh,note in db.execute(f"""select * from profiles where pid in
+            (select max(pid) from profiles {where} group by sensor,serial)""",() if name is None else (name,)):
+        if sn and sn!='00000000':
+            result[n,sn]=dict(pid=pid,sensor=n,serial=sn,ts=ts,dt=dt,dh=dh,note=note)
+    return result
+
+def active_profiles(profiles):
+    return {key:value for key,value in profiles.items() if value['dt'] or value['dh']}
+
+def adjusted(t,h,ah,profile):
+    if not profile: return t,h,ah
+    if profile['dt']: t=round(t+profile['dt'],10)
+    if profile['dh']: h=max(0.,min(100.,round(h+profile['dh'],10)))
+    return t,h,absolute(t,h)
+
+CAL_COLUMNS=('calibrated_temp_c','calibrated_rh_percent','calibrated_absolute_g_m3',
+             'calibration_id','offset_c','offset_rh_points')
+
+def export_values(t,h,ah,pr):
+    return (*adjusted(t,h,ah,pr),pr['pid'],pr['dt'],pr['dh']) if pr else (t,h,ah,None,0,0)
+
+# The collector serves one append-only DB per process. Reuse exact summaries when
+# panning/refreshing. A replay changes the raw count even inside a sealed time bin.
+_cache=OrderedDict()
+_cache_lock=threading.Lock()
+
+def calibrated_rows(db,name,project,start,end,step,cal):
+    active={sn:pr for (n,sn),pr in cal.items() if n==name}
+    if not active: return rows(db,name,project,start,end,step)
+    def readings(lo,hi):
+        for ts,t,h,a,sn in db.execute("""select ts,t,h,ah,serial from samples
+                where project=? and id=? and ts between ? and ? order by ts,sid""",(project,name,lo,hi)):
+            yield ts,*adjusted(t,h,a,active.get(sn))
+    if step==1:
+        return [(ts,t,h,a,ts,1,t,t,h,h,a,a) for ts,t,h,a in readings(start,end)]
+    # Correct individual samples before computing extrema and water content.
+    # Applying offsets to an average would fail for clipping or mixed serials.
+    path=db.execute('pragma database_list').fetchone()[2]
+    signature=tuple(sorted((sn,pr['pid'],pr['dt'],pr['dh']) for sn,pr in active.items()))
+    result=[]
+    for raw in rows(db,name,project,start,end,step):
+        last,first,count=raw[0],raw[4],raw[5]
+        key=path,project,name,signature,first,last,count
+        with _cache_lock:
+            summary=_cache.get(key) if path else None
+            if summary: _cache.move_to_end(key)
+        if not summary:
+            values=list(readings(first,last))
+            metrics=list(zip(*(row[1:] for row in values)))
+            means=[round(sum(v)/len(v),3) for v in metrics]
+            extrema=[x for v in metrics for x in (min(v),max(v))]
+            summary=(last,*means,first,count,*extrema)
+            if path:
+                with _cache_lock:
+                    _cache[key]=summary
+                    if len(_cache)>16384: _cache.popitem(last=False)
+        result.append(summary)
+    return result
+
+def episode(db,p,n,kind,stamp,active,peak=None,pid=None):
     row=db.execute('select aid,project from alerts where sensor=? and kind=? and closed is null',(n,kind)).fetchone()
     if row and (not active or p!=row[1]):
         db.execute('update alerts set closed=? where aid=?',(stamp,row[0]))
         row=None
     if active:
         if not row:
-            db.execute('insert into alerts(project,sensor,kind,opened,peak) values(?,?,?,?,?)',(p,n,kind,stamp,peak))
+            db.execute('insert into alerts(project,sensor,kind,opened,peak,peak_profile) values(?,?,?,?,?,?)',(p,n,kind,stamp,peak,pid))
         elif peak is not None:
-            db.execute('update alerts set peak=max(peak,?) where aid=?',(peak,row[0]))
+            db.execute('update alerts set peak=?,peak_profile=? where aid=? and peak<?',(peak,pid,row[0],peak))
 
 def owner(db,n,ts):
     r=db.execute('select project from assignments where sensor=? and ts<=? order by ts desc limit 1',(n,ts)).fetchone()
@@ -120,6 +188,21 @@ def humid(db,n,h,limit):
     margin=min(.5,limit*.1)
     return h>limit-margin and bool(db.execute(
         "select 1 from alerts where sensor=? and kind='High RH' and closed is null",(n,)).fetchone())
+
+def recheck_limit(db,p,n,stamp):
+    """Re-evaluate a fresh reading after an offset edit, never replay old alerts."""
+    rule=db.execute('select limit_rh,timeout from rules where sensor=?',(n,)).fetchone()
+    if not rule or rule[0] is None: return
+    sample=db.execute("""select ts,t,h,ah,serial,project from samples where id=?
+                         order by ts desc,sid desc limit 1""",(n,)).fetchone()
+    if not sample: return
+    ts,t,h,a,sn,project=sample
+    if project!=p or stamp-ts>rule[1]: return
+    board=db.execute('select serial,ts,ok from boards where name=? order by ts desc limit 1',(n,)).fetchone()
+    if board!=(sn,ts,1): return
+    pr=active_profiles(profiles(db,n)).get((n,sn))
+    h=adjusted(t,h,a,pr)[1]
+    episode(db,p,n,'High RH',stamp,h>rule[0],h,pr and pr['pid'])
 
 def watchdog(db,stamp,nodes,since=0):
     # since is when this collector started. Silence while it was not listening is not an outage.
@@ -254,6 +337,7 @@ def receive(db,d,ip,stamp,multiplexed=False,port=None,recovered=False):
         return 409
     previous=db.execute('select ts from boards where board=?',(board,)).fetchone()
     rule=db.execute('select limit_rh,timeout from rules where sensor=?',(n,)).fetchone() or (None,35)
+    cal=active_profiles(profiles(db,n)) if rule[0] is not None else {}
     for i,(number,ms,t,h,serial,valid) in enumerate(frames):
         check(type(valid) is bool)
         numeric(ms,0,604800000)
@@ -279,13 +363,16 @@ def receive(db,d,ip,stamp,multiplexed=False,port=None,recovered=False):
             db.execute('insert or replace into board_models values(?,?)',(board,model))
             db.execute('insert or replace into diagnostics values(?,?)',(board,json.dumps(diag)))
         if not enabled(db,n,p): continue
+        pr=cal.get((n,serial)) if valid else None
+        pid=pr and pr['pid']
+        if pr: h=adjusted(t,h,None,pr)[1]
         high=valid and rule[0] is not None and h>rule[0]
         if fresh and age<=rule[1]*1000 and p==owner(db,n,stamp):
             for kind in ('Offline','Duplicate name'):
                 episode(db,p,n,kind,stamp,False)
             episode(db,p,n,'Probe fault',stamp,not valid)
-            if valid: episode(db,p,n,'High RH',stamp,rule[0] is not None and humid(db,n,h,rule[0]),h)
+            if valid: episode(db,p,n,'High RH',stamp,rule[0] is not None and humid(db,n,h,rule[0]),h,pid)
         elif high or not valid:
-            db.execute('insert into alerts(project,sensor,kind,opened,peak,closed) values(?,?,?,?,?,?)',
-                      (p,n,'Recovered high RH' if high else 'Recovered fault',ts,h if high else None,stamp))
+            db.execute('insert into alerts(project,sensor,kind,opened,peak,closed,peak_profile) values(?,?,?,?,?,?,?)',
+                      (p,n,'Recovered high RH' if high else 'Recovered fault',ts,h if high else None,stamp,pid))
     return 200

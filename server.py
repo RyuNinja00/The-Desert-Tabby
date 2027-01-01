@@ -7,7 +7,7 @@ import socket, threading, shutil, collections
 import storage, lab, fieldcheck, notify, updates
 import json, os, re, secrets, signal, sqlite3, sys, time
 
-VERSION = '2.9.0'
+VERSION = '2.10.0'
 ROOT = Path(__file__).resolve().parent
 KEY = os.environ.get('SENSOR_KEY','').encode()
 if len(KEY) < 16:
@@ -131,19 +131,21 @@ def latest(db):
         where id=? order by ts desc,sid desc limit 1''', (name,)).fetchone() for name, in names}
 
 
-def history(db, start, end, step, current, project=1):
+def history(db, start, end, step, current, project=1, raw=False):
+    cal={} if raw else storage.active_profiles(storage.profiles(db))
     out = {}
     for name in current:
         params = (name, start, end, project)
-        rows = storage.rows(db,name,project,start,end,step)
-        edges = [db.execute('''select ts,t,h,ah from samples
+        rows = storage.calibrated_rows(db,name,project,start,end,step,cal)
+        if not rows: continue
+        edges = [db.execute('''select ts,t,h,ah,serial from samples
             where id=? and ts between ? and ? and project=? order by ts '''+order+',sid '+order+' limit 1', params).fetchone()
             for order in ('asc', 'desc')]
-        if rows:
-            out[name] = dict(rows=rows, edges=edges)
+        out[name] = dict(rows=rows, edges=[(ts,*storage.adjusted(t,h,a,cal.get((name,sn))))
+                                           for ts,t,h,a,sn in edges])
     events = db.execute('select ts,note,id from events where ts between ? and ? and project=? order by ts,id',
                         (start, end, project)).fetchall()
-    return dict(end=end, start=start, step=step, nodes=out,
+    return dict(end=end, start=start, step=step, nodes=out, raw=raw,
                 events=[row[:2] for row in events], eventIds=[row[2] for row in events])
 
 
@@ -196,18 +198,41 @@ def snapshot(db):
         if name not in keep or item['ts']>=stamp-45:
             visible.append(item)
         keep.add(name)
-    keys={n:db.execute('select project,sid from samples where id=? order by ts desc,sid desc limit 1',
+    keys={n:db.execute('select project,sid,serial from samples where id=? order by ts desc,sid desc limit 1',
                        (n,)).fetchone() for n in current}
     # Ten-minute mean from about an hour ago, looked up by primary key, for the trend on each card.
     slot=int((stamp-3600)//600)*600
     earlier={n:db.execute('''select round(st/n,3),round(sh/n,3),round(sa/n,3) from bins
-        where project=? and id=? and width=600 and b=?''',(project,n,slot)).fetchone() for n,(project,_) in keys.items()}
+        where project=? and id=? and width=600 and b=?''',(project,n,slot)).fetchone() for n,(project,_,_) in keys.items()}
+    profiles=storage.profiles(db)
+    cal=storage.active_profiles(profiles)
+    calibrated_names={n for n,sn in cal}
+    selected={}
+    for board in visible:
+        name=board['name']
+        if name not in selected:
+            selected[name]=profiles.get((name,board['serial']))
+    raw_nodes,raw_earlier,applied={},{},{}
+    for n,(project,_,sn) in keys.items():
+        pr=cal.get((n,sn))
+        if pr:
+            raw_nodes[n]=current[n]
+            ts,t,h,a,r=current[n]
+            current[n]=(ts,*storage.adjusted(t,h,a,pr),r)
+            applied[n]=pr['pid']
+        if earlier[n] and n in calibrated_names:
+            raw_earlier[n]=earlier[n]
+            block=storage.calibrated_rows(db,n,project,slot,slot+600,600,cal)
+            earlier[n]=block[0][1:4]
     muxes={chip:json.loads(state) for chip,state in db.execute('select * from muxes')}
     for b in visible:
         if 'port' in b['diag']:
             mux=muxes[b['board'][:8]]
             b['missing']=b['serial'] not in mux['ports']
     return dict(now=stamp,checks=fieldcheck.active(db,stamp),nodes=current,boards=visible,muxes=muxes,**config(db),
+        profiles={n:pr for n,pr in selected.items() if pr},applied=applied,
+        profileVersion=max((pr['pid'] for pr in profiles.values()),default=0),
+        rawNodes=raw_nodes,rawHourAgo=raw_earlier,
         hourAgo={n:row for n,row in earlier.items() if row},
         recorded={k:v[0] for k,v in keys.items()},sampleIds={k:v[1] for k,v in keys.items()},**lab.brief(db))
 
@@ -459,7 +484,7 @@ class API(BaseHTTPRequestHandler):
                         free=free,bytes=Path(DB).stat().st_size,
                         separateKeys=ADMIN!=KEY,notify=dict(notify.status,on=bool(notify.URL))))
             except (sqlite3.Error,OSError): return self.fail(503)
-        if url.path not in ('/live','/data','/log.csv','/lab','/bundle.zip','/checks'):
+        if url.path not in ('/live','/data','/log.csv','/lab','/bundle.zip','/checks','/calibration'):
             return self.fail(404)
         query = parse_qs(url.query)
         span = query.get('seconds', ['3600'])[0]
@@ -477,6 +502,7 @@ class API(BaseHTTPRequestHandler):
                 raise ValueError()
         except (ValueError,OverflowError):
             return self.fail(400)
+        raw=query.get('raw',['0'])[0]=='1'
         start = end-int(span)
         step = 1 if int(span) <= 3600 else int(span)//720
         try:
@@ -488,14 +514,19 @@ class API(BaseHTTPRequestHandler):
                     result=fieldcheck.report(db,project,cid,stamp)
                     if result is None: return self.fail(404)
                     return self.answer(result)
+                if url.path=='/calibration':
+                    sensor=query.get('sensor',[''])[0]
+                    serial=query.get('serial',[''])[0]
+                    return self.answer(lab.records(db,"""select * from profiles where sensor=? and serial=?
+                                order by pid desc""",(sensor,serial)))
                 if url.path=='/lab':
-                    return self.answer(lab.report(db,project,stamp,'alerts' in query))
+                    return self.answer(lab.report(db,project,stamp,'alerts' in query,raw))
                 if url.path=='/bundle.zip':
                     return lab.bundle(self,db,project,start,end)
                 current = latest(db)
                 if url.path == '/log.csv':
                     return self.export(db, current, start, end, project)
-                result = history(db, start, end, step, current, project)
+                result = history(db, start, end, step, current, project, raw)
             self.answer(result)
         except (ConnectionError, TimeoutError):
             return
@@ -504,12 +535,15 @@ class API(BaseHTTPRequestHandler):
             self.fail(503)
 
     def export(self, db, current, start, end, project):
-        self.reply(b'time_utc,node,temp_c,rh_percent,absolute_g_m3,rssi_dbm,sample_id,board,serial,sensor,boot,sequence,received_utc\r\n','text/csv')
+        cal=storage.active_profiles(storage.profiles(db))
+        header='time_utc,node,temp_c,rh_percent,absolute_g_m3,rssi_dbm,sample_id,board,serial,sensor,boot,sequence,received_utc'
+        self.reply((header+','+','.join(storage.CAL_COLUMNS)+'\r\n').encode(),'text/csv')
         block = bytearray()
         for name in current:
             for row in db.execute("""select strftime('%Y-%m-%dT%H:%M:%fZ',ts,'unixepoch'),id,t,h,ah,signal,sid,board,serial,model,boot,seq,strftime('%Y-%m-%dT%H:%M:%fZ',received,'unixepoch')
                     from samples where id=? and ts between ? and ? and project=? order by ts,sid""",
                     (name,start,end,project)):
+                row+=storage.export_values(*row[2:5],cal.get((name,row[8])))
                 block.extend((','.join('' if v is None else str(v) for v in row)+'\r\n').encode())
                 if len(block) >= 65536:
                     self.wfile.write(block)

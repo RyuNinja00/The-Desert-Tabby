@@ -1,10 +1,14 @@
-# The Desert Tabby 2.9.0 | Multi-project humidity monitor
+# The Desert Tabby 2.10.0 | Multi-project humidity monitor
 
 Monitor temperature and relative humidity in filament dry boxes and other enclosures. Assign boards to projects, graph them together, mark experiments and export measurements. A local Python and SQLite logger collects data even with the browser closed.
 
 **[Install on Unraid from the command line](#1-start-the-logger-on-unraid)** · [Upgrade an existing logger](#upgrade-an-existing-installation-first) · [Download the current source ZIP](https://github.com/RyuNinja00/The-Desert-Tabby/archive/refs/heads/main.zip)
 
-**New in 2.9** · Flash one WROOM-32 to [automatically scan eight TCA9548A channels](FIRMWARE.md#tca9548a-on-esp32-devkit-v1). Open **Sensors** to give each probe a name like `Upper Fridge`, choose SHT41 or SHT45 and assign its project. Move a probe to a different port and its history, alerts and calibration follow its serial number. [Software updates](#update-from-settings) are now available in Settings.
+**New in 2.10** · Saved calibration offsets now affect the primary readings, graphs, comparisons, calculated metrics, experiments and alerts. Choose **Raw** to inspect the original measurements. Both versions appear in the same CSV. [See how the offsets work](#calibrate-a-probe).
+
+**Upgrading from 2.9?** Use [Settings → Software updates](#update-from-settings) if you have the release launcher. No board reflash or offset re-entry is needed. Review any experimental offsets you saved in 2.9 before updating. They now affect shared alerts. Reload other open dashboards after the update.
+
+**From 2.9** · Flash one WROOM-32 to [automatically scan eight TCA9548A channels](FIRMWARE.md#tca9548a-on-esp32-devkit-v1). Open **Sensors** to give each probe a name like `Upper Fridge`, choose SHT41 or SHT45 and assign its project. Move a probe to a different port and its history, alerts and calibration follow its serial number. [Software updates](#update-from-settings) are now available in Settings.
 
 **Coming from 2.8?** Run the [Unraid upgrade](#upgrade-an-existing-installation-first) once, then rebuild and flash your multiplexed ESP32. Previous channel names remain separate historical streams. Automatic probe IDs start new streams. Set the display names, models, projects, limits and calibration for the newly discovered probes. Direct single-probe boards do not need reflashing for this feature.
 
@@ -24,7 +28,7 @@ Monitor temperature and relative humidity in filament dry boxes and other enclos
 
 ## Preview before installing
 
-Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` from a separate source checkout to create `The-Desert-Tabby-2.9.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
+Open index.html in a modern browser for simulated sensors, charts and projects. Try Sensors → Find devices → Search now, then assign DryerProbe. Use ＋ Project for a third project. Changes in the demo use local browser storage. Firmware downloads are real even in demo mode. For a single-file offline builder run `python3 make_offline.py` from a separate source checkout to create `The-Desert-Tabby-2.10.0-Firmware.html`. Live monitoring, timed checks, shared alerts, named experiments, profiles, backups and archiving require the running logger.
 
 ## 1. Start the logger on Unraid
 
@@ -64,11 +68,11 @@ Paste the whole block, including the parentheses. It checks for an existing inst
 )
 ```
 
-Expect **Tabby 2.9.0 ready on port 8787**. The container is named `the-desert-tabby` and restarts unless stopped. The logger stores readings in `/mnt/user/appdata/TheDesertTabby/data/readings.db`. [Continue to the checks](#check-the-logger).
+Expect **Tabby 2.10.0 ready on port 8787**. The container is named `the-desert-tabby` and restarts unless stopped. The logger stores readings in `/mnt/user/appdata/TheDesertTabby/data/readings.db`. [Continue to the checks](#check-the-logger).
 
 ### Upgrade an existing installation first
 
-For the first upgrade to 2.9, run the commands in the **Unraid terminal**. A Docker restart alone cannot add the new launcher and release folder. Finish any active experiment or sensor check first. The commands below install the published version on `main`. The in-app checker needs the 2.9 release manifest on that branch. For a pre-merge trial, replace the archive URL with the tarball for the reviewed commit, `https://github.com/RyuNinja00/The-Desert-Tabby/archive/COMMIT_SHA.tar.gz`, using the full commit ID.
+If you already have the release launcher, [update from Settings](#update-from-settings). For older installations, run the commands in the **Unraid terminal**. A Docker restart alone cannot add the new launcher and release folder. Finish any active experiment or sensor check first. The commands below install the published version on `main`. The in-app checker uses the release manifest on that branch. For a pre-merge trial, replace the archive URL with the tarball for the reviewed commit, `https://github.com/RyuNinja00/The-Desert-Tabby/archive/COMMIT_SHA.tar.gz`, using the full commit ID.
 
 Find the old container and its host paths, including stopped containers. Replace the name in the second command if needed.
 
@@ -140,7 +144,7 @@ Keep the verified archive private and copy it off the server. Save the path prin
 
 ### Update from Settings
 
-Once you have installed 2.9 with `install.sh`, open **Settings → Software updates → Check for updates**. Enter the operator key if prompted. The check contacts GitHub only when requested. It compares the running version with the numbered release on `main`. A newer compatible version enables **Update to …**. Confirm when logging can pause briefly.
+Once you have installed 2.9 or newer with `install.sh`, open **Settings → Software updates → Check for updates**. Enter the operator key if prompted. The check contacts GitHub only when requested. It compares the running version with the numbered release on `main`. A newer compatible version enables **Update to …**. Confirm when logging can pause briefly.
 
 The updater downloads the specific commit shown, checks the release manifest, tests startup, saves a verified SQLite snapshot under `releases/before-*.db`, and restarts the app inside the container. The dashboard reloads on success. Check the version, the most recent reading and available storage. Keep a separate backup of the app folder and `sensor.env`. Old downloads and snapshots use disk space.
 
@@ -165,7 +169,7 @@ Use the actual install folder below. These checks compare the running dashboard 
 )
 ```
 
-Look for `"version":"2.9.0"`, `"separateKeys":true` and positive `free` bytes. A subsequent update shows its newer version and commit in `release`. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
+Look for `"version":"2.10.0"`, `"separateKeys":true` and positive `free` bytes. A subsequent update shows its newer version and commit in `release`. If readiness times out, check `docker logs --tail 30 the-desert-tabby` and disk space. Let a large migration finish before retrying the checks. Running the installer again will refuse an existing container.
 
 Open `http://YOUR-UNRAID-IP:8787/` on your LAN. “Waiting for the first reading” is normal on a fresh install.
 
@@ -231,7 +235,7 @@ Copy `TurtleNode/settings.h.example` to `TurtleNode/settings.h` before opening t
 ## Manage projects and sensors
 
 - Use ＋ Project beside the project tabs. Name the project, choose existing sensors or reserve a name, review the move, then create it. You can start empty. Tabs scroll sideways when there are many. A red dot on a tab means one of its sensors needs attention. Settings can rename the selected project.
-- Use **Edit probe** or **Rename** to change a display name without changing the underlying ID. Raw CSV uses stable IDs. Devices have one current project. Unreserved devices first report to the original project even after you rename it. For a direct probe, reserve the exact firmware nodeName before powering up a board if you want the first sample in another project.
+- Use **Edit probe** or **Rename** to change a display name without changing the underlying ID. CSV exports use stable IDs. Devices have one current project. Unreserved devices first report to the original project even after you rename it. For a direct probe, reserve the exact firmware nodeName before powering up a board if you want the first sample in another project.
 - Press Sensors for all monitored boards, including offline and reserved boards. Type a sensor or project name, or filter by project. Press **Move** under a card to change its project. Your browser's back button returns to the project. The board appears as waiting until it submits a reading in the new project. A connector failure or power loss does not move past data.
 - Changing the project affects future readings. Earlier samples, notes and exports remain in the original project. It is normal for a moved sensor to appear in that project's history after it has left the live cards. Project filters separate data, not access permissions.
 - Use ADMIN_KEY for project changes, discovery and notes. It stays in page memory until a reload, and your password manager can fill it in. Changes on the server are shared between browsers. Appearance, display preferences and the most recently opened project are local to a browser. Saved alert rules and sensor labels are shared. Changing a view setting does not change firmware sampling or retention.
@@ -262,8 +266,21 @@ The report compares elapsed time and expected cadence with actual sample counts.
 - Press **Set limit** on a card, or open **Sensors → Alerts & calibration**. Set an upper RH limit and the offline timeout. The collector evaluates every accepted reading, stores peaks, and checks outages every three seconds, even with the browser closed. First contact starts monitoring. A reservation alone never triggers an offline alert.
 - **Alerts** shows up to 100 episodes, unread first. Mark one or all of them as read. A high-humidity alert closes once the reading is 0.5 points below the limit, so hovering at the limit counts as one alert. Replayed high readings are recorded separately. Restarting the collector does not count as a sensor outage. **Alerts → Set device limits** colors cards in one browser without a key. A shared limit overrides a device limit. A saved shared timeout overrides the display timeout.
 - Open **Sensors → Technical details** to see hardware ID, probe serial, sample interval, firmware, uptime, sequence and reported queue depth and drops where supported. A sensor fault stays visible until a good report. Duplicate names require separate firmware names.
-- **Alerts & calibration → Calibration** stores reference minus probe offsets and a note for the reported serial. First compare probes side by side in the same stable air. The adjusted line on the card is a preview. All graphs, reports, alerts and CSV values stay raw. A serial mismatch deactivates the preview. Save zeros to reset. Profiles require a valid serial.
 - **Alerts & calibration → Archive sensor** hides a card and pauses new alerts. **Settings → Backup, storage & archives** can hide a non-default project, restore items, check free space, forget the operator key or download the database. Archiving keeps all raw records and incoming logging. Finish a run before moving or hiding its probes.
+
+### Calibrate a probe
+
+1. Put the probes side by side in stable air, away from the controller and direct airflow from a dryer. Allow the readings to settle. Compare them near your intended operating humidity. A comparison with another probe establishes relative agreement only.
+2. Choose **Raw** and Celsius, select a stable window and open **Compare sensors side by side**. Choose a reference. Subtract the probe's raw reading from the reference. For example, 35.62% minus 38.64% gives **−3.02 RH points**. Keep the temperature offset at zero unless you have evidence for a separate correction.
+3. In **Sensors → Alerts & calibration → Calibration**, confirm the serial. Enter the total offsets in °C and RH points, describe the reference and conditions, check the preview and choose **Save calibration**. Saving replaces the previous correction. Offsets never stack.
+4. Choose **Calibrated**. A badge marks corrected cards and the original values appear below. **Raw** reverses the display order. This choice follows you across projects in this browser. Charts, summaries, comparisons, derived metrics and experiment reports follow the selected mode. In Calibrated mode the comparison shows the remaining difference.
+5. To undo a change, open **Calibration history** and select **Restore** beside an earlier entry, or use **Reset to zero**. Review the fields and save. Every save creates a new dated entry.
+
+The latest saved offsets apply across the full history for the same sensor ID and physical serial. Unidentified samples and replacement probes without their own profile keep their original readings. Changing an offset can change a previously calculated experiment result. Keep a dated export if you need to reproduce an earlier comparison.
+
+Alerts and limit indicators always use the calibrated value, including in Raw mode. Saving an offset rechecks the most recent valid reading if it is fresh. Logging keeps the original sensor values. Previously recorded peaks retain the value and calibration ID used when recorded. Incoming backlog readings use the matching calibration at receipt.
+
+The original CSV columns keep their names and positions. **Readings (CSV)** and **Everything (ZIP) → samples.csv** append `calibrated_temp_c`, `calibrated_rh_percent`, `calibrated_absolute_g_m3`, `calibration_id`, `offset_c` and `offset_rh_points`. A blank calibration ID indicates no adjustment. Corrected RH is bounded to 0–100%. Water content and dew point use the corrected temperature and RH in Calibrated mode.
 
 ### Alerts on your phone
 
@@ -298,7 +315,7 @@ Messages contain the sensor name, project, problem and humidity, and they pass t
 - Compare sensors side by side over a stable period with probes co-located. Pick one reference. The suggestions average the difference between matched time-bin means, with at least five matched bins. They do not establish absolute accuracy or modify measurements. Shorter ranges provide finer comparison.
 - Use **Log event** for notes. Set **When** to record something that already happened. **Edit** beside a note corrects or deletes it.
 - To follow desiccant informally, use Log event → Sieves added, then Sieves removed. Weigh the same basket with the same tare. Each removal is paired with the most recent unmatched addition in the visible window. The tool reports mass change and elapsed time, without predicting exhaustion.
-- Choose Print or save as PDF to generate a report for the selected project, interval and metric using your browser's print dialog. Check the selected sensors and reference first. Use **Everything (ZIP)** for a ZIP of raw samples, notes, faults, episodes and overlapping runs. The ZIP uses UTC epoch seconds. CSV and event JSON also download separately.
+- Choose Print or save as PDF to generate a report for the selected project, interval and metric using your browser's print dialog. Check the selected sensors and reference first. Use **Everything (ZIP)** for a ZIP of raw and calibrated samples, notes, faults, episodes and overlapping runs. The ZIP uses UTC epoch seconds. CSV and event JSON also download separately.
 
 ## 4. Run a test
 
@@ -308,7 +325,7 @@ Set the range to 1 hour, select RH and check both Room and BoxTurtle. Use Log ev
 
 - The default interval for newly built firmware is two seconds. Use one second for short, fast tests, five or ten seconds for lighter logging. Changing this setting requires a new firmware download and flash. It sets a target. Network calls, actual sensor response and airflow can add delay.
 - Cards follow the latest data while the graph is paused. Server-sent events push changes. The viewer falls back to one-second polling on stream loss and resynchronizes after reconnect. A failed board stays flagged. A lost server connection flags stale cards. Dew point uses an indoor approximation and is undefined at zero RH.
-- Choose 15 minutes or one hour for raw points. Longer windows use weighted interval means and min–max shading. Short gaps can be hidden in a bin. Hover, tap or use arrow keys for sample times. The live plot periodically reconciles with SQLite. Use the CSV for exact analysis. Both endpoints are included. Deduplicate adjacent downloads by sample ID within this database.
+- Choose 15 minutes or one hour for individual readings. Longer windows use weighted interval means and min–max shading. Short gaps can be hidden in a bin. Hover, tap or use arrow keys for sample times. The live plot periodically reconciles with SQLite. Use the CSV for exact analysis. Both endpoints are included. Deduplicate adjacent downloads by sample ID within this database.
 - Use **Log event** for notes, heater settings or manual mass entries. Exported files include unchecked sensors. Time on cards uses the browser's zone. Keep server and bridge clocks synchronized. Wi-Fi replay times are estimates from elapsed board time. A late upload at a project boundary can be uncertain by the transport delay.
 
 ## Storage and recovery

@@ -175,6 +175,11 @@ strong{font-weight:700}
 .readings span{white-space:nowrap}
 .separator{margin-inline:7px;color:var(--muted);opacity:.65}
 .dew{font-size:12.5px;color:var(--muted)}
+.alternate span{white-space:nowrap}
+.basis-label{display:inline-block;color:var(--accent);background:var(--soft);border:1px solid var(--soft-line);border-radius:999px;padding:1px 7px;font-size:11px;font-weight:650}
+#basis span{padding-inline:12px}
+#rawHint{margin:0 0 14px;color:var(--muted);font-size:13px}
+#calPreview{background:var(--soft);border-radius:10px;padding:12px;margin:10px 0;font-variant-numeric:tabular-nums;white-space:pre-line;font-size:13px}
 .card-note{margin:8px 0 10px;font-size:13px;color:var(--muted);line-height:1.45}
 article small{display:block;margin:0 0 10px;border-top:1px solid var(--line);padding-top:9px;font-size:12px;line-height:1.4}
 
@@ -423,7 +428,7 @@ label.pick:hover{background:var(--surface)}
  #home{display:flex!important}
  #tools button{flex:1 1 0;min-width:0;flex-direction:column;gap:3px;font-size:11px;padding:6px 2px;border-radius:10px;min-height:50px}
  #message{bottom:84px}
- #dashboard .title .group{width:100%}#dashboard .title .group button{flex:1;justify-content:center;min-height:40px}
+ #basis{flex:1 0 100%}#dashboard .title .group{width:100%}#dashboard .title .group button{flex:1;justify-content:center;min-height:40px}
  #cards{grid-template-columns:1fr 1fr;gap:10px}
  #cards article{padding:12px;font-size:12.5px}
  #cards h3{font-size:13px}#cards h3:before{width:7px;height:7px;margin-right:5px}
@@ -481,7 +486,7 @@ label.pick:hover{background:var(--surface)}
 <main class="wrap">
 <div id="message" hidden role="status"></div>
 <section id="manager" hidden>
-<div class="row title"><div><h2>All sensors</h2><small id="count"></small></div><button id="return">← Back to project</button></div>
+<div class="row title"><div><h2>All sensors</h2><small id="count"></small></div><div class="group" id="manageActions"><button id="return">← Back to project</button></div></div>
 <div id="manageTools" class="group"><input aria-label="Search sensors" id="search" type="search" placeholder="Search by sensor or project"><select id="filter" aria-label="Filter by project"></select><button id="discover"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 7 7"/></svg>Find devices</button><button id="register" class="primary">＋ Add sensor</button></div>
 <div id="scanList"></div>
 <div id="manageGrid"></div>
@@ -490,7 +495,12 @@ label.pick:hover{background:var(--surface)}
 <div id="dashboard">
 <div id="reportBrand"><div class="badge"><img alt=""></div>The Desert Tabby</div><div id="reportHead"></div>
 <div class="row title"><div><h2 id="projectTitle">Sensor overview</h2><div id="connection">Connecting…</div></div>
-<div class="group"><button disabled id="alerts">Alerts</button><button id="add" disabled class="primary">＋ Log event</button></div></div>
+<div class="group" id="dashActions"><fieldset class="segments" id="basis" hidden>
+<legend class="sr">Reading mode for all projects</legend>
+<label><input type="radio" name="basis" value="calibrated" checked><span>Calibrated</span></label>
+<label><input type="radio" name="basis" value="raw"><span>Raw</span></label>
+</fieldset><button disabled id="alerts">Alerts</button><button id="add" disabled class="primary">＋ Log event</button></div></div>
+<p id="rawHint" hidden>Showing raw readings. Alerts and limit indicators still use calibrated values.</p>
 <div id="health" role="status" hidden></div>
 <div hidden class="runstrip" id="activeRun"></div>
 <div id="cards"></div>
@@ -514,7 +524,7 @@ label.pick:hover{background:var(--surface)}
 <ol id="events" aria-label="Event notes"></ol>
 <button class="link" id="moreEvents" hidden></button>
 <div id="exports"><div class="exports-info"><b>Save this time range</b><small>Includes every sensor in the project, even hidden ones.</small></div>
-<div class="group"><a id="csv" title="Every raw reading, one per row" download="The-Desert-Tabby.csv" aria-disabled="true">↓ Readings (CSV)</a><a id="bundle" hidden title="Readings, notes, faults, alerts and experiments" download="Tabby-window.zip">↓ Everything (ZIP)</a><button id="eventExport" hidden>↓ Notes (JSON)</button><button disabled id="printReport">Print or save as PDF</button></div></div>
+<div class="group"><a id="csv" title="Raw and calibrated values, one row per reading" download="The-Desert-Tabby.csv" aria-disabled="true">↓ Readings (CSV)</a><a id="bundle" hidden title="Readings, notes, faults, alerts and experiments" download="Tabby-window.zip">↓ Everything (ZIP)</a><button id="eventExport" hidden>↓ Notes (JSON)</button><button disabled id="printReport">Print or save as PDF</button></div></div>
 </section>
 <section class="panel"><div class="row"><h2 id="summary">Summary</h2><small id="explain"></small></div>
 <table id="summaryTable"><thead><tr><th>Sensor</th><th>Low</th><th>Average</th><th>High</th><th>Change</th><th>Readings</th></tr></thead><tbody id="totals"></tbody></table>
@@ -531,7 +541,7 @@ label.pick:hover{background:var(--surface)}
 <details><summary>Compare sensors side by side</summary>
 <p>Put the probes together, let them settle, then select that stable period above and choose the sensor you trust most.</p>
 <p><label>Reference <select id="reference"></select></label></p>
-<p class="muted">Each offset is the reference minus that sensor. It only means something if the probes shared the same air. Nothing here changes your readings.</p>
+<p class="muted">Differences are the reference minus each probe in the selected mode. Use Raw and °C when calculating replacement offsets. Calibrated shows the remaining difference.</p>
 <div class="scroll"><table><thead><tr><th>Sensor</th><th>Pairs</th><th id="offsetUnit">Offset °C</th><th>RH points</th></tr></thead><tbody id="offsets"></tbody></table></div><p class="muted" id="binSize"></p></details>
 <details><summary>Desiccant cycles</summary><p id="cycles"></p></details>
 </section>
@@ -588,7 +598,7 @@ label.pick:hover{background:var(--surface)}
 <p class="muted">Settings stay in this tab until you clear them or leave the page. Use a trusted network or the offline builder.</p></section>
 </div></div>
 </section>
-<footer>The Desert Tabby 2.9.0 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
+<footer>The Desert Tabby 2.10.0 · Times are in your local time zone, and CSV files use UTC. <span id="local">Water in air and dew point are estimates.</span></footer>
 </main><div id="reportBody"></div>
 <dialog id="entry"><form>
 <h2 id="formtitle">Log event</h2>
@@ -701,9 +711,18 @@ function readPref(key,fallback){
 function remember(key,value){
  try{localStorage.setItem(pref+key,JSON.stringify(value));return true}catch{return false}
 }
-const DEFAULTS={range:21600,rate:5,offline:35,height:0,short:false,theme:'auto',temp:'C'}
+const DEFAULTS={raw:false,range:21600,rate:5,offline:35,height:0,short:false,theme:'auto',temp:'C'}
 // Settings saved by an older version can lack newer entries. A missing number would become a zero delay.
 const saved=readPref('display',{}),prefs=Object.fromEntries(Object.entries(DEFAULTS).map(([k,v])=>[k,typeof saved?.[k]===typeof v?saved[k]:v]))
+const basisLabel=()=>prefs.raw?'Raw':'Calibrated'
+const rawQuery=()=>prefs.raw?'&raw=1':''
+const reading=n=>prefs.raw&&Object.hasOwn(live.rawNodes||{},n)?live.rawNodes[n]:live.nodes[n]
+pick('basis',prefs.raw?'raw':'calibrated')
+$('#basis').onchange=()=>{
+ prefs.raw=picked('basis')==='raw'
+ remember('display',prefs)
+ nav();cards();refresh(true)
+}
 let active=readPref('active',1),managing=false,pollTimer,pollVersion=0,initialized=false
 const choices=new Map()
 let allEvents=false
@@ -765,6 +784,13 @@ function tabs(){
 function nav(){
  tabs()
  $('#projectTitle').textContent=title(active)
+ const host=$(managing?'#manageActions':'#dashActions'),basis=$('#basis'),hint=$('#rawHint')
+ if(basis.parentElement!==host){
+  host.prepend(basis)
+  host.closest('.title').after(hint)
+ }
+ basis.hidden=demo
+ hint.hidden=demo||!prefs.raw
  $('#manager').hidden=!managing;$('#dashboard').hidden=managing||building
  $('#sensors').setAttribute('aria-pressed',managing)
  $('#home').setAttribute('aria-pressed',!managing&&!building)
@@ -815,7 +841,7 @@ function condition(n){
  return {tag:'Live',style:'',ready:true}
 }
 function trend(n,h){
- const ago=live.hourAgo?.[n]
+ const ago=prefs.raw&&Object.hasOwn(live.rawHourAgo||{},n)?live.rawHourAgo[n]:live.hourAgo?.[n]
  if(!ago||!connected)return ''
  const change=h-ago[1],flat=Math.abs(change)<.3
  const dir=flat?'':change>0?' trend-up':' trend-down'
@@ -840,16 +866,18 @@ function card(n,manager){
   s+='<div class="value"><span class="kpi"><strong>—</strong><span class="units">% RH</span></span></div><p class="card-note">This sensor '+state.text+'</p>'+
    (state.waiting&&!b?'<small>Use this sensor ID in firmware.</small>':'')
  }else{
-  const [ts,t,h,a,r]=live.nodes[n],age=live.now-ts,pr=live.profiles?.[n]
+  const [ts,t,h,a,r]=reading(n),age=live.now-ts,applied=Object.hasOwn(live.applied||{},n)
   const g=Math.log(h/100)+17.62*t/(243.12+t)
   const dew=h>0?fmt(temp(243.12*g/(17.62-g)))+' '+unit(1):'—'
-  const over=limit!=null&&h>limit?' over':''
-  s+='<div class="value"><span class="kpi"><strong>'+fmt(h)+'</strong><span class="units">% RH</span></span>'+trend(n,h)+'</div>'+
+  const over=limit!=null&&live.nodes[n][2]>limit?' over':''
+  const badge=applied?'<span class="basis-label">'+basisLabel()+'</span>':''
+  s+='<div class="value"><span class="kpi"><strong>'+fmt(h,applied?2:1)+'</strong><span class="units">% RH</span></span>'+badge+trend(n,h)+'</div>'+
   '<div class="meter'+over+'" aria-hidden="true"><i style="width:'+Math.min(100,Math.max(0,h))+'%"></i>'+(limit==null?'':'<u style="left:'+limit+'%"></u>')+'</div>'+
-  '<div class="metrics"><p class="readings"><span>'+fmt(temp(t))+' '+unit(1)+'</span><span class="separator" aria-hidden="true">·</span><span>'+fmt(a,2)+' g/m³</span></p><p class="dew">Dew point '+dew+'</p></div>'
-  if(pr&&b?.ok&&b.serial===pr.serial&&b.ts===ts)
-   s+='<small>Adjusted · '+fmt(temp(t+pr.dt),2)+' '+unit(1)+' · '+fmt(Math.min(100,Math.max(0,h+pr.dh)),2)+'% RH</small>'
-  else if(pr)s+='<small>Calibration paused · waiting for a reading from probe '+esc(pr.serial)+'</small>'
+  '<div class="metrics"><p class="readings"><span>'+fmt(temp(t),applied?2:1)+' '+unit(1)+'</span><span class="separator" aria-hidden="true">·</span><span>'+fmt(a,2)+' g/m³</span></p><p class="dew">Dew point '+dew+'</p></div>'
+  if(applied){
+   const other=prefs.raw?live.nodes[n]:live.rawNodes[n]
+   s+='<small class="alternate">'+(prefs.raw?'Calibrated':'Raw')+' · <span>'+fmt(other[2],2)+'% RH</span> · <span>'+fmt(temp(other[1]),2)+' '+unit(1)+'</span></small>'
+  }
   s+='<div class="foot"><span class="meta" title="'+new Date(ts*1000).toLocaleString()+(r?' · '+r+' dBm':'')+'">'+(connected?(age<5?'Just now':ageLabel(age)+' ago'):date(ts))+(prefs.short||r==null?'':' · '+signal(r))+'</span>'+
    (manager?'':'<button class="link limit-btn'+(limit==null?'':' has-limit')+'" data-limit="'+name+'">'+(limit==null?'Set limit':'Limit '+limit+'%')+'</button>')+'</div>'
  }
@@ -905,7 +933,7 @@ function runStrip(){
  strip.hidden=!run
  if(!run)return
  const row=n=>{
-  const v=live.nodes[n],boards=boardsOf(n)
+  const v=reading(n),boards=boardsOf(n)
   return connected&&v&&live.recorded[n]===active&&v[0]>=run.started&&live.now-v[0]<=35&&boards.length<2&&boards[0]?.ok!==false?v:null
  }
  const a=row(run.inside),b=row(run.room)
@@ -996,7 +1024,7 @@ function appendReadings(previous){
  if(!data||fixed||managing||building||document.hidden)return
  let changed=false
  for(const n of assigned()){
-  const row=live.nodes[n]
+  const row=reading(n)
   if(!row||live.recorded[n]!==active||live.sampleIds?.[n]===previous?.sampleIds?.[n])continue
   const [ts,t,h,a]=row
   const v=data.nodes[n],last=v?.rows.at(-1)
@@ -1042,7 +1070,7 @@ function accept(state){
  if(first)active=projectIn(startHash)||active
  if(!title(active)||archived('project',active))active=1
  nav();cards()
- if(!first&&previous.revision===state.revision)return previous
+ if(!first&&previous.revision===state.revision&&previous.profileVersion===state.profileVersion)return previous
  initialized=true
  if(first&&startHash==='#sensors')toggleManager()
  else if(first&&startHash==='#firmware')showBuilder()
@@ -1332,7 +1360,7 @@ async function get(url,signal){
 // Use common time bins and show relative offsets without changing raw measurements.
 function analyze(){
  const nodes=Object.entries(data.nodes).filter(([n])=>!hidden.has(n))
- $('#reportHead').textContent=(demo?'SIMULATED · ':'')+title(active)+' · '+date(data.start)+' – '+date(data.end)+' · '+unit(metric())
+ $('#reportHead').textContent=(demo?'SIMULATED · ':'')+title(active)+' · '+date(data.start)+' – '+date(data.end)+' · '+unit(metric())+(demo?'':' · '+basisLabel())
  const ref=$('#reference'),before=ref.value
  if(ref.dataset.list!==JSON.stringify(nodes.map(([n])=>[n,display(n)]))){
   ref.dataset.list=JSON.stringify(nodes.map(([n])=>[n,display(n)]))
@@ -1369,7 +1397,7 @@ function analyze(){
   offsets.push('<tr><td>'+caption(n)+'</td><td>'+count+'</td><td>'+(count>=5?fmt(tempChange(dt/count),2):'—')+'</td><td>'+(count>=5?fmt(dh/count,2):'—')+'</td></tr>')
  }
  $('#offsets').innerHTML=offsets.join('')
- $('#binSize').textContent='Compared in matching '+size+' s steps. Needs at least five pairs and two visible sensors.'
+ $('#binSize').textContent=(demo?'':basisLabel()+' · ')+'Compared in matching '+size+' s steps. Needs at least five pairs and two visible sensors.'
  let dry=null,summary=[]
  for(const [ts,note] of data.events){
   const match=note.match(/^Sieves (added|removed) · ([0-9.]+) g/)
@@ -1560,16 +1588,17 @@ async function refresh(reset=false){
  clearTimeout(timer)
  controller?.abort()
  const task=controller=new AbortController()
- const timeout=setTimeout(()=>task.abort(),45000)
+ // An uncached month can require millions of sample-level corrections.
+ const timeout=setTimeout(()=>task.abort(),span()>86400&&!prefs.raw?180000:45000)
  if(reset){
   data=null;cursor=null;$('#printReport').disabled=true;$('#bundle').hidden=true;$('#moreEvents').hidden=true;$('#legend').replaceChildren();delete $('#legend').dataset.labels;canvas.width=1;$('#eventExport').hidden=true
   for(const sel of ['#period','#events','#totals','#tip','#rates','#offsets','#cycles'])$(sel).textContent=''
   $('#csv').setAttribute('aria-disabled','true');$('#csv').removeAttribute('href')
-  $('#status').textContent='Loading…'
+  $('#status').textContent=span()>86400&&!prefs.raw&&live?.profileVersion?'Applying offsets to history…':'Loading…'
  }
  let failed=false
  try{
-  const result=demo?simulate(false):await get('/data?project='+active+'&seconds='+span()+(fixed?'&end='+fixed:''),task.signal)
+  const result=demo?simulate(false):await get('/data?project='+active+'&seconds='+span()+rawQuery()+(fixed?'&end='+fixed:''),task.signal)
   if(controller!==task)return
   data=result
   if(!fixed&&!demo&&live&&Object.values(live.nodes).some(row=>row[0]>data.end))syncSoon()
@@ -1956,7 +1985,7 @@ function configure(n){
  const project=owner(n),b=boardsOf(n)[0],pr=live.profiles[n]
  const [limit,timeout]=live.rules[n]||[null,35]
  const noProbe=!b||b.serial==='00000000'
- edit(display(n)+' · alerts','<p>The server watches this even when no page is open.</p>'+
+ edit(display(n)+' · alerts','<p>The server uses calibrated humidity for alerts, even in Raw view or with the page closed.</p>'+
  input('shared','Alert when humidity goes above (% RH)',limit,'type="number" min="0" max="100" step=".1" placeholder="No limit"')+
  '<label>Alert when it has been silent for<select id="timeout">'+[[15,'15 seconds'],[35,'35 seconds'],[60,'1 minute'],[180,'3 minutes']].map(([x,s])=>'<option value="'+x+'" '+(timeout===x?'selected':'')+'>'+s+'</option>').join('')+'</select></label>'+
  (limits.has(n)?'<p class="muted">This device also has its own limit of '+limits.get(n)+'%. The limit above takes priority.</p>':'')+
@@ -1967,12 +1996,40 @@ function configure(n){
  $('#profile').disabled=noProbe
  $('#profile').onclick=()=>{
   const same=pr?.serial===b.serial
-  edit(display(n)+' · calibration','<p>Compare this probe with one you trust, side by side in the same air. Enter how much to add to this probe’s reading. The card then shows an extra adjusted line. The chart, alerts and exports keep the original readings.</p><p class="muted">Probe '+esc(b.serial)+'. Enter zeros to remove an adjustment.</p>'+
+  const prior=same?pr.pid:0
+  edit(display(n)+' · calibration','<p>Compare probes side by side in stable air. Enter the reference minus the raw reading. These offsets replace the previous ones.</p>'+
+   '<small>Probe '+esc(b.serial)+' · Applies to all matching readings, including history, and to alerts going forward.</small>'+
    input('deltaT','Add to temperature (°C)',same?pr.dt:0,'type="number" step=".01" min="-10" max="10" required')+
    input('deltaH','Add to humidity (RH points)',same?pr.dh:0,'type="number" step=".01" min="-30" max="30" required')+
-   input('source','Compared with what, and how','','maxlength="80" required placeholder="Reference A, 2 h in the same box"'),
-   'Save calibration',()=>({op:'profile',sensor:n,project,serial:b.serial,dt:num('#deltaT'),dh:num('#deltaH'),note:$('#source').value}),()=>configure(n))
-  if(same)$('#source').value=pr.note
+   '<div id="calPreview" role="status"></div>'+
+   input('source','Reference and conditions',same?pr.note:'','maxlength="80" required placeholder="Reference A, 2 h in the same box"')+
+   group(action('zeroCal','Reset to zero'))+
+   '<details id="calHistory"><summary>Calibration history</summary><div id="pastProfiles">Loading…</div></details>'+
+   '<small>Reset or restore fills the fields above. Save to apply and keep a dated copy.</small>',
+   'Save calibration',()=>({op:'profile',sensor:n,project,serial:b.serial,previous:prior,dt:num('#deltaT'),dh:num('#deltaH'),note:$('#source').value}),()=>configure(n),
+   ()=>{workflow.close();notify(prefs.raw?'Calibration saved. Switch to Calibrated to see it as the main reading.':'Calibration saved.')})
+  const preview=()=>{
+   const row=Object.hasOwn(live.rawNodes||{},n)?live.rawNodes[n]:live.nodes[n],dt=num('#deltaT'),dh=num('#deltaH')
+   const probe=boardsOf(n)[0]
+   const show=(t,h)=>fmt(t,2)+' °C · '+fmt(h,2)+'% RH'
+   $('#calPreview').textContent=!row||!probe?.ok||probe.serial!==b.serial||probe.ts!==row[0]?'Waiting for a valid reading.':
+    dt==null||dh==null?'Enter both offsets.':'Raw '+show(row[1],row[2])+'\nWith offsets '+show(row[1]+dt,Math.min(100,Math.max(0,row[2]+dh)))
+  }
+  $('#deltaT').oninput=$('#deltaH').oninput=preview
+  preview()
+  const fill=(dt,dh,note)=>{
+   $('#deltaT').value=dt;$('#deltaH').value=dh;$('#source').value=note
+   $('#calHistory').open=false;preview();$('#deltaT').focus()
+  }
+  $('#zeroCal').onclick=()=>fill(0,0,'Reset to factory readings')
+  const container=$('#pastProfiles')
+  get('/calibration?sensor='+encodeURIComponent(n)+'&serial='+encodeURIComponent(b.serial)).then(rows=>{
+   if(!container.isConnected)return
+   container.innerHTML=rows.map(r=>section('<b>#'+r.pid+' · '+when(r.ts)+(r.pid===prior?' · Current':'')+'</b>'+
+    '<p>'+pretty(r.dt,' °C')+' · '+pretty(r.dh,' RH points')+'</p><p>'+esc(r.note)+'</p>'+
+    (r.pid===prior?'':action('restoreCal'+r.pid,'Restore #'+r.pid)))).join('')||'<p>No saved offsets for this probe.</p>'
+   for(const r of rows)if(r.pid!==prior)$('#restoreCal'+r.pid).onclick=()=>fill(r.dt,r.dh,('Restored #'+r.pid+' · '+r.note).slice(0,80))
+  }).catch(()=>{container.textContent='Could not load history. Reopen calibration to retry.'})
  }
 }
 function maintenance(){
@@ -2034,14 +2091,14 @@ async function showLab(alertView=false){
  const project=active
  form(alertView?'Alerts':'Experiments','<p>Loading…</p>','Close',()=>workflow.close())
  let info
- try{info=demo?{alerts:[]}:await get('/lab?project='+project+(alertView?'&alerts=1':''))}catch{if(workflow.open)$('#issue').textContent='Could not load records.';return}
+ try{info=demo?{alerts:[]}:await get('/lab?project='+project+rawQuery()+(alertView?'&alerts=1':''))}catch{if(workflow.open)$('#issue').textContent='Could not load records.';return}
  if(!workflow.open||project!==active||$('#workTitle').textContent!==(alertView?'Alerts':'Experiments'))return
  if(alertView){
   const fresh=info.alerts.filter(a=>!a.ack),again=()=>showLab(true)
   $('#fields').innerHTML=(demo?'<p>The live server records high humidity, silent sensors and probe faults here. The demo has none.</p>':
-   '<p class="muted">Recorded by the server, even while this page is closed. Set limits with “Set limit” on a sensor card.</p>')+
+   '<p class="muted">Alerts use calibrated readings even in Raw view. Past peaks keep the values recorded at the time.</p>')+
    (fresh.length>1?group(action('ackAll','Mark all as read')):'')+
-   (info.alerts.map(a=>section('<div class="row"><h3>'+caption(a.sensor)+' · '+esc(a.kind)+'</h3>'+(a.closed?'':'<span class="tag offline">Now</span>')+'</div><p>'+when(a.opened)+(a.closed?' – '+when(a.closed):'')+(a.peak!=null?' · highest '+pretty(a.peak,'%'):'')+'</p>'+(a.ack?'<small>Read</small>':action('ack'+a.aid,'Mark as read')))).join('')||(demo?'':'<p>Nothing has happened in this project yet.</p>'))+
+   (info.alerts.map(a=>section('<div class="row"><h3>'+caption(a.sensor)+' · '+esc(a.kind)+'</h3>'+(a.closed?'':'<span class="tag offline">Now</span>')+'</div><p>'+when(a.opened)+(a.closed?' – '+when(a.closed):'')+(a.peak!=null?' · highest '+pretty(a.peak,'%')+(a.peak_profile?' · calibration #'+a.peak_profile:' · raw'):'')+'</p>'+(a.ack?'<small>Read</small>':action('ack'+a.aid,'Mark as read')))).join('')||(demo?'':'<p>Nothing has happened in this project yet.</p>'))+
    (demo?'':'<div class="device"><h3>Phone notifications</h3><p id="push">Checking…</p><button type="button" id="testPush" hidden>Send a test message</button></div>')+
    section('<h3>Only on this device</h3><p>Colour a card when it passes a limit, without an operator key.</p>'+action('targets','Set device limits'))
   $('#targets').disabled=!assigned().length
@@ -2052,7 +2109,7 @@ async function showLab(alertView=false){
   return
  }
  const runs=info.runs,r=runs[0],running=r&&!r.ended
- $('#fields').innerHTML=group(running?action('door','Mark door closed')+action('finish','Finish experiment'):action('startRun','New experiment'))+
+ $('#fields').innerHTML='<p class="muted">'+basisLabel()+' readings · '+(prefs.raw?'original measurements':'current offsets applied to each matching probe')+'</p>'+group(running?action('door','Mark door closed')+action('finish','Finish experiment'):action('startRun','New experiment'))+
  '<p class="muted">'+(runs.length?'Showing the latest '+(runs.length===1?'run':runs.length+' runs')+' in this project.':'An experiment records one test from start to finish: how dry the box stays, how it compares with the room, and how fast it recovers after the door closes.')+'</p>'+
  (runs.length?group(action('printRuns','Print selected / Save PDF')):'')+
  comparison(runs)+runs.map((item,i)=>section('<label class="pick"><input type="checkbox" class="included" '+(i===0?'checked':'')+'> Include in report</label>'+runReport(item))).join('')+(runs.length?methodology:'')
@@ -2068,7 +2125,7 @@ async function showLab(alertView=false){
   const chosen=runs.filter((_,i)=>document.querySelectorAll('.included')[i].checked)
   if(!chosen.length){$('#issue').textContent='Select at least one run.';return}
   const out=$('#reportBody')
-  out.innerHTML='<h1>The Desert Tabby · '+esc(title(project))+'</h1><p>Experiment report · '+when(live.now)+'</p>'+comparison(chosen)+chosen.map(runReport).join('')+methodology
+  out.innerHTML='<h1>The Desert Tabby · '+esc(title(project))+'</h1><p>Experiment report · '+basisLabel()+' · '+when(live.now)+'</p>'+comparison(chosen)+chosen.map(runReport).join('')+methodology
   workflow.close();document.body.classList.add('runPrint')
   printPage(()=>document.body.classList.remove('runPrint'))
  }
